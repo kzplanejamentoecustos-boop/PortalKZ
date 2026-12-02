@@ -83,6 +83,86 @@
 .kz-apps:not(.kz-apps--obras) .kz-app__nome { font-weight: 500; font-size: .85rem; }
 .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 76px; height: 76px; border-radius: 22px; }
 
+/* ---------- Busca e blocos ---------- */
+.kz-busca {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 16px; height: 48px; border-radius: 14px;
+  background: var(--ctc-color-surface); border: 1px solid var(--ctc-color-border);
+  color: var(--ctc-color-text-muted);
+}
+.kz-busca:focus-within { border-color: var(--ctc-brand-600); box-shadow: 0 0 0 3px var(--ctc-brand-50); }
+.kz-busca__campo { flex: 1; border: none; outline: none; background: transparent; font: inherit; font-size: 1rem; color: var(--ctc-color-text); }
+.kz-bloco { display: flex; flex-direction: column; gap: 6px; }
+.kz-bloco__titulo { margin: 0 4px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--ctc-color-text-muted); }
+.kz-apps--recentes { background: var(--ctc-color-surface); border-radius: 18px; padding: 8px; border: 1px solid var(--ctc-color-border); }
+.kz-app[hidden], .kz-bloco[hidden] { display: none; }
+
+/* ---------- Barra inferior (so celular e tablet) ---------- */
+.kz-barra { display: none; }
+@media (max-width: 1024px) {
+  .kz-barra {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    display: flex; justify-content: space-around;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, .94); backdrop-filter: blur(12px);
+    border-top: 1px solid var(--ctc-color-border);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, .06);
+  }
+  .kz-barra__item {
+    flex: 1; max-width: 140px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 6px 4px; border: none; background: none; border-radius: 12px;
+    font: inherit; font-size: .7rem; font-weight: 600; color: var(--ctc-color-text-muted); cursor: pointer;
+  }
+  .kz-barra__icone { display: grid; place-items: center; width: 44px; height: 30px; border-radius: 999px; transition: background .15s ease; }
+  .kz-barra__icone svg { width: 22px; height: 22px; }
+  .kz-barra__item--ativo { color: var(--ctc-brand-900); }
+  .kz-barra__item--ativo .kz-barra__icone { background: var(--ctc-brand-50); color: var(--ctc-brand-800); }
+  .kz-com-barra .ctc-main { padding-bottom: 96px; }
+  /* toque: sem "pulo" de hover, so um leve aperto */
+  .kz-app:hover, .kz-obra:hover { transform: none; }
+  .kz-app:active, .kz-obra:active { transform: scale(.96); }
+}
+
+/* ---------- Celular: cabecalho compacto e grade de 4 icones ---------- */
+@media (max-width: 600px) {
+  .kz-com-barra.ctc-app--menu-botao { --ctc-header-h: 60px; }
+  .kz-com-barra .ctc-header { padding-top: 0; padding-bottom: 0; gap: 10px; }
+  .kz-com-barra .ctc-header__brand-stack { flex-direction: row; align-items: center; gap: 8px; width: auto; }
+  .kz-com-barra .ctc-header__logo { width: 44px; height: 40px; flex: none; }
+  .kz-com-barra .ctc-header__menu-toggle { padding: 6px 8px; min-height: 0; }
+  .kz-com-barra .ctc-header__menu-toggle .ctc-btn__label,
+  .kz-com-barra .ctc-header__menu-toggle span:not(:first-child) { display: none; }
+  .kz-com-barra .ctc-header__actions { display: none; }      /* conta e sair ficam na barra de baixo */
+  .kz-com-barra .ctc-header__title { font-size: 1rem; }
+  .kz-com-barra .ctc-breadcrumb, .kz-com-barra .ctc-page-header { display: none; }
+
+  .kz-boas-vindas { padding: 18px 18px; border-radius: 18px; }
+  .kz-boas-vindas__titulo { font-size: 1.1rem; }
+
+  /* aplicativos: tela inicial de celular, sem moldura */
+  .ctc-panel:has(> .ctc-panel__body .kz-apps), .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) { background: transparent; border: none; box-shadow: none; }
+  .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__header { padding: 0 4px 6px; border: none; min-height: 0; background: none; }
+  .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__title { font-size: .78rem; text-transform: uppercase; letter-spacing: .6px; color: var(--ctc-color-text-muted); }
+  .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__icon,
+  .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__actions { display: none; }
+  .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__body { padding: 0; }
+  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app { padding: 10px 2px; gap: 6px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 58px; height: 58px; border-radius: 16px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__icone svg { width: 28px; height: 28px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__nome { font-size: .7rem; line-height: 1.2; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__papel { display: none; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__marca { top: 2px; right: 2px; font-size: .55rem; padding: 1px 5px; }
+}
+
+/* ---------- Tablet ---------- */
+@media (min-width: 601px) and (max-width: 1024px) {
+  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 80px; height: 80px; border-radius: 22px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__icone svg { width: 38px; height: 38px; }
+  .kz-com-barra .ctc-header__actions .ctc-btn:not(:last-child) { display: none; } /* conta vai para a barra */
+}
+
 /* ---------- Minhas obras ---------- */
 .kz-boas-vindas--grande {
   position: relative; overflow: hidden; padding: 28px 32px; border-radius: 20px;
@@ -166,8 +246,8 @@
   .kz-apps { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
   .kz-app__icone { width: 60px; height: 60px; border-radius: 16px; }
   .kz-app__icone svg { width: 30px; height: 30px; }
-  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
-  .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 62px; height: 62px; border-radius: 18px; }
+  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 58px; height: 58px; border-radius: 16px; }
   .kz-boas-vindas { flex-wrap: wrap; }
   .kz-boas-vindas__acao { margin-left: 0; }
 }

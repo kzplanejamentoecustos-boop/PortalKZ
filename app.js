@@ -25,7 +25,7 @@
    ========================================================================== */
 
 import {
-  h, montarAplicativo, criarPainel, criarKpi, criarBadge, criarAlerta, criarCard,
+  h, montarAplicativo, criarPainel, criarKpi, criarBadge, criarAlerta, criarCard, criarIcone,
   criarTabela, criarFormulario, criarModal, confirmar, solicitarValor, criarBotao, toast, notificar,
 } from './compartilhado/componentes.js';
 
@@ -369,7 +369,23 @@ function paginaInicio() {
    04. PAGINA: CONTROLES DA OBRA
    ========================================================================== */
 
+const CHAVE_RECENTES = 'kz-portal-recentes';
+
+/** Ultimos aplicativos abertos neste aparelho: [{ obra, id }] (mais recente primeiro). */
+function lerRecentes() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_RECENTES) || '[]'); } catch { return []; }
+}
+
+function registrarRecente(obra, controle) {
+  try {
+    const lista = lerRecentes().filter((r) => !(r.obra === obra.id && r.id === controle.id));
+    lista.unshift({ obra: obra.id, id: controle.id });
+    localStorage.setItem(CHAVE_RECENTES, JSON.stringify(lista.slice(0, 8)));
+  } catch { /* sem armazenamento: so nao lembra */ }
+}
+
 function abrirControle(obra, controle) {
+  registrarRecente(obra, controle);
   const url = new URL(controle.url);
   url.searchParams.set('obra', obra.id);
   window.open(url.toString(), '_blank', 'noopener');
@@ -382,19 +398,39 @@ function paginaControles() {
   const antigos = liberados.filter((c) => CONTROLES_BASICOS[c.id] && !CONTROLES_POR_OBRA.has(c.id));
 
   // Cada controle e um "aplicativo": icone colorido + nome; um clique abre o controle.
-  const cartoes = liberados.map((c, i) => {
+  const botaoApp = (c, i) => {
     const papel = papelNoControle(obra.membro, c.id);
     const chave = chaveApp(c);
     const cor = COR_APP[chave] || (i % 8) + 1;
-    return h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, onClick: () => abrirControle(obra, c), title: `Abrir ${c.nome}` },
+    return h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, 'data-nome': c.nome.toLowerCase(), onClick: () => abrirControle(obra, c), title: `Abrir ${c.nome}` },
       c.basico ? null : h('span', { class: 'kz-app__marca' }, 'Da obra'),
       iconeApp(chave, cor),
       h('span', { class: 'kz-app__nome' }, c.nome),
       h('span', { class: 'kz-app__papel' }, PAPEIS[papel] || papel));
+  };
+  const cartoes = liberados.map(botaoApp);
+
+  // Usados recentemente neste aparelho (so desta obra e so os que a pessoa ainda pode abrir).
+  const recentes = lerRecentes().filter((r) => r.obra === obra.id)
+    .map((r) => liberados.find((c) => c.id === r.id)).filter(Boolean).slice(0, 4);
+
+  // Busca: filtra os icones pelo nome enquanto digita.
+  const busca = h('input', {
+    type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar aplicativo', 'aria-label': 'Buscar aplicativo',
+    onInput: (e) => {
+      const termo = e.target.value.trim().toLowerCase();
+      cartoes.forEach((b) => { b.hidden = Boolean(termo) && !b.dataset.nome.includes(termo); });
+      if (blocoRecentes) blocoRecentes.hidden = Boolean(termo);
+    },
   });
+  const blocoRecentes = recentes.length ? h('section', { class: 'kz-bloco' },
+    h('h2', { class: 'kz-bloco__titulo' }, 'Usados recentemente'),
+    h('div', { class: 'kz-apps kz-apps--recentes' }, recentes.map((c) => botaoApp(c, liberados.indexOf(c))))) : null;
 
   return [
-    faixaBoasVindas(obra.nome, liberados.length ? 'Clique em um aplicativo para abrir.' : 'Nenhum aplicativo liberado para você nesta obra.'),
+    faixaBoasVindas(obra.nome, liberados.length ? 'Toque em um aplicativo para abrir.' : 'Nenhum aplicativo liberado para você nesta obra.'),
+    liberados.length > 4 ? h('div', { class: 'kz-busca' }, criarIcone('busca'), busca) : null,
+    blocoRecentes,
     // So o gestor ve, e so enquanto houver controle basico ainda no modelo antigo (lista os nomes).
     antigos.length && souGestor() ? criarAlerta({
       tipo: 'info',
@@ -1344,7 +1380,27 @@ function montarPortal(paginaInicial = 'inicio') {
     const painelMenu = app.elemento.querySelector('.ctc-sidebar');
     if (painelMenu) painelMenu.remove();
   }
+
+  // Barra inferior (celular e tablet), como num aplicativo: Obras, Aplicativos e Conta.
+  const iconeBarra = (svg) => { const s = h('span', { class: 'kz-barra__icone', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`; return s; };
+  const itensBarra = [
+    { id: 'inicio', texto: 'Obras', svg: '<path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9.5 21v-6h5v6"/>', onClick: () => app.navegar('inicio') },
+    obra ? { id: 'controles', texto: 'Aplicativos', svg: ICONES_APP.padrao, onClick: () => app.navegar('controles') } : null,
+    { id: 'conta', texto: 'Conta', svg: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', onClick: () => botaoSessao.click() },
+  ].filter(Boolean);
+  const barra = h('nav', { class: 'kz-barra', 'aria-label': 'Navegação' },
+    itensBarra.map((it) => h('button', { type: 'button', class: 'kz-barra__item', 'data-pagina': it.id, onClick: () => { it.onClick(); marcarBarra(); } },
+      iconeBarra(it.svg), h('span', { class: 'kz-barra__texto' }, it.texto))));
+  const marcarBarra = () => barra.querySelectorAll('.kz-barra__item').forEach((b) => b.classList.toggle('kz-barra__item--ativo', b.dataset.pagina === (app && app.paginaAtual())));
+  marcarBarra();
+  if (ouvinteBarra) window.removeEventListener('hashchange', ouvinteBarra);
+  ouvinteBarra = marcarBarra;
+  window.addEventListener('hashchange', ouvinteBarra);
+  app.elemento.append(barra);
+  app.elemento.classList.add('kz-com-barra');
 }
+
+let ouvinteBarra = null;
 
 /** Gestor geral ou gestor de alguma obra (ve o menu e as paginas de gestao). */
 function souGestor() {
