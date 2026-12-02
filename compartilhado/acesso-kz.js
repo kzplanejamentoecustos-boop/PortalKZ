@@ -465,6 +465,19 @@ export function criarObra({ codigo, nome, sigla, controles, autor }) {
 export const atualizarObra = (codigo, campos, autor) => executar(({ db, fs }) =>
   fs.updateDoc(fs.doc(db, 'obras', codigo), { ...campos, atualizadoEm: new Date().toISOString(), atualizadoPor: autor }));
 
+/**
+ * Grava so os controles que mudaram (controles.<id>), sem regravar a lista inteira:
+ * assim duas pessoas mexendo na mesma obra nao apagam a alteracao uma da outra.
+ * alterados: { id: controle }  removidos: [id]
+ */
+export const atualizarControlesObra = (codigo, alterados, removidos, autor) => executar(({ db, fs }) => {
+  const args = [];
+  Object.entries(alterados).forEach(([id, c]) => args.push(new fs.FieldPath('controles', id), c));
+  removidos.forEach((id) => args.push(new fs.FieldPath('controles', id), fs.deleteField()));
+  args.push('atualizadoEm', new Date().toISOString(), 'atualizadoPor', autor);
+  return fs.updateDoc(fs.doc(db, 'obras', codigo), ...args);
+});
+
 export const listarMembros = (obra) => executar(async ({ db, fs }) =>
   (await fs.getDocs(fs.collection(db, 'obras', obra, 'membros'))).docs.map((d) => d.data()));
 

@@ -34,7 +34,7 @@ import { formatarData, ordenar } from './compartilhado/funcionalidades.js';
 import {
   iniciarFirebase, observarLogin, sair, carregarPerfil, garantirCadastro,
   criarTelaLogin, criarTelaAviso, abrirPainelSessao,
-  PAPEIS, papelNoControle, codigoObra, criarObra, atualizarObra,
+  PAPEIS, papelNoControle, codigoObra, criarObra, atualizarObra, atualizarControlesObra,
   listarMembros, salvarMembro, removerMembro, buscarUsuarioPorEmail, listarUsuarios,
   contarDocumentos, migrarColecao, cadastrarPessoa, enviarEmailDeSenha,
 } from './compartilhado/acesso-kz.js';
@@ -84,6 +84,9 @@ const MIGRACOES = [
   { controle: 'efetivo', nome: 'Controle de Efetivo', origem: 'Controle de Efetivo' },
   { controle: 'faturamento', nome: 'Faturamento Direto (versões salvas)', origem: 'ctc_faturamento_direto_versoes', comConteudo: true },
 ];
+
+/** Controles basicos que ja gravam os dados separados por obra (obras/{obra}/{controle}). Inclua aqui ao adaptar um. */
+const CONTROLES_POR_OBRA = new Set(['efetivo', 'faturamento', 'rdo', 'combustivel']);
 
 const VARIANTE_PAPEL ={ admin: 'solid', editor: 'info', leitor: 'neutral' };
 const CHAVE_OBRA = 'kz-portal-obra';
@@ -136,8 +139,9 @@ async function recarregar(pagina) {
   limparTela();
   // Todo mundo com login entra. Quem nao e gestor ve so "Minhas obras" e os controles liberados;
   // a obra so aparece se a pessoa tiver acesso a pelo menos um controle dela.
-  perfil.obras = perfil.obras.filter((o) => ehGestorDaObra(o)
-    || listaControles(o).some((c) => papelNoControle(o.membro, c.id)));
+  // Obra encerrada: so o gestor geral continua vendo (mesma regra dos controles abertos pelo link direto).
+  perfil.obras = perfil.obras.filter((o) => (o.situacao !== 'encerrada' || perfil.gestorGeral)
+    && (ehGestorDaObra(o) || listaControles(o).some((c) => papelNoControle(o.membro, c.id))));
 
   const salva = lerObraSalva();
   obraAtual = perfil.obras.find((o) => o.id === (obraAtual && obraAtual.id))
@@ -239,19 +243,36 @@ const ICONES_APP = {
   'relatorio-fotografico': '<path d="M4 7.5h3l1.7-2.5h6.6L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z"/><circle cx="12" cy="13.3" r="3.6"/>',
   'relatorio-bexup': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
   atividades: '<rect x="4" y="3.5" width="16" height="17.5" rx="2"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h3M14 15.5h3"/>',
+  // RDO: capacete de obra sobre a folha do relatorio
+  rdo: '<path d="M6 21h12a1 1 0 001-1V11"/><path d="M5 11v9a1 1 0 001 1"/><path d="M8.5 15h7M8.5 18h4.5"/><path d="M4 11h16"/><path d="M6 11a6 6 0 0112 0"/><path d="M10.5 5.3V8M13.5 5.3V8"/>',
+  // Combustivel: bomba de diesel
+  combustivel: '<rect x="4" y="3.5" width="10" height="17" rx="1.5"/><path d="M6.5 7h5v4h-5zM3 20.5h12"/><path d="M14 9h2.5a1.5 1.5 0 011.5 1.5V16a1.5 1.5 0 003 0V8.5L18.5 6"/>',
+  // 3D Obra: cubo em perspectiva
+  '3d': '<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4l8-4.6z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/><path d="M8 5.1l8 4.6" stroke-dasharray="1.5 2"/>',
+  // Dragagem: draga sobre a agua
+  dragagem: '<path d="M3 15h13l-1.8 3.2H5.2L3 15z"/><path d="M6 15v-4h5v4M11 11l6-6M17 5l2.5 4.5"/><path d="M2 21c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1"/>',
+  // Padronizador de BM: folha com regua/checagem
+  padronizador: '<path d="M7 3h7l4 4v14H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M14 3v4h4"/><path d="M9 12.5l2 2 4-4M9 18h6"/>',
   padrao: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
 };
 /** Cor de cada controle (classes kz-cor-N do portal.css). */
 const COR_APP = {
   efetivo: 2, custos: 5, medicao: 3, faturamento: 1, histograma: 4, suprimentos: 7,
   cronograma: 8, organograma: 2, 'relatorio-fotografico': 6, 'relatorio-bexup': 7, atividades: 4,
+  rdo: 9, combustivel: 10, '3d': 8, dragagem: 2, padronizador: 3,
 };
 
 /** Chave do icone: pelo codigo do controle ou, nos controles proprios, pelo nome. */
 function chaveApp(controle) {
   if (ICONES_APP[controle.id]) return controle.id;
-  const nome = String(controle.nome || '').toLowerCase();
+  // sem acentos, para "Relatório", "Combustível" etc. casarem com as chaves
+  const nome = String(controle.nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (nome.includes('atividade')) return 'atividades';
+  if (nome.includes('diario de obra') || /\brdo\b/.test(nome)) return 'rdo';
+  if (nome.includes('combustivel') || nome.includes('diesel')) return 'combustivel';
+  if (/\b3d\b/.test(nome)) return '3d';
+  if (nome.includes('dragagem')) return 'dragagem';
+  if (nome.includes('padronizador') || /\bbm\b/.test(nome)) return 'padronizador';
   return Object.keys(ICONES_APP).find((k) => nome.includes(k.split('-')[0])) || 'padrao';
 }
 
@@ -358,6 +379,7 @@ function paginaControles() {
   if (!obraAtual) return [criarAlerta({ tipo: 'info', mensagem: 'Escolha uma obra em "Minhas obras".' })];
   const obra = obraAtual;
   const liberados = listaControles(obra).filter((c) => papelNoControle(obra.membro, c.id));
+  const antigos = liberados.filter((c) => CONTROLES_BASICOS[c.id] && !CONTROLES_POR_OBRA.has(c.id));
 
   // Cada controle e um "aplicativo": icone colorido + nome; um clique abre o controle.
   const cartoes = liberados.map((c, i) => {
@@ -373,12 +395,13 @@ function paginaControles() {
 
   return [
     faixaBoasVindas(obra.nome, liberados.length ? 'Clique em um aplicativo para abrir.' : 'Nenhum aplicativo liberado para você nesta obra.'),
-    criarAlerta({
-      tipo: 'warning',
-      titulo: 'Adaptação em andamento',
-      mensagem: 'Os controles estão sendo adaptados, um por vez, para gravar os dados separados por obra. Enquanto isso, alguns ainda abrem no modelo antigo.',
+    // So o gestor ve, e so enquanto houver controle basico ainda no modelo antigo (lista os nomes).
+    antigos.length && souGestor() ? criarAlerta({
+      tipo: 'info',
+      titulo: `${antigos.length} controle(s) ainda no modelo antigo`,
+      mensagem: `${antigos.map((c) => c.nome).join(', ')}. Eles ainda não separam os dados por obra; os demais já separam.`,
       fechavel: true,
-    }),
+    }) : null,
     criarPainel({
       titulo: 'Meus aplicativos', icone: 'painel', tag: obra.sigla,
       conteudo: liberados.length
@@ -753,8 +776,16 @@ function paginaEquipe() {
    ========================================================================== */
 
 async function gravarControles(obra, controles, mensagem) {
+  // Grava so o que mudou em relacao ao que estava na tela (nao a lista inteira),
+  // para nao apagar o que outro gestor salvou nesse meio tempo.
+  const antes = obra.controles || {};
+  const alterados = {};
+  Object.entries(controles).forEach(([id, c]) => { if (JSON.stringify(antes[id]) !== JSON.stringify(c)) alterados[id] = c; });
+  const removidos = Object.keys(antes).filter((id) => !(id in controles));
   try {
-    await atualizarObra(obra.id, { controles }, perfil.email);
+    if (Object.keys(alterados).length || removidos.length) {
+      await atualizarControlesObra(obra.id, alterados, removidos, perfil.email);
+    }
     toast.sucesso(mensagem, obra.sigla);
     await recarregar('config-controles');
   } catch (erro) {

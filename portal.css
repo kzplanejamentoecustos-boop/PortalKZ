@@ -73,6 +73,8 @@
 .kz-cor-6 { --kz-cor: var(--ctc-danger-strong); --kz-cor-clara: var(--ctc-danger-solid); }
 .kz-cor-7 { --kz-cor: var(--ctc-brand-900); --kz-cor-clara: var(--ctc-brand-600); }
 .kz-cor-8 { --kz-cor: var(--ctc-info-strong); --kz-cor-clara: var(--ctc-info-solid); }
+.kz-cor-9 { --kz-cor: var(--ctc-cat-5); --kz-cor-clara: var(--ctc-cat-5-light); }   /* RDO: grafite */
+.kz-cor-10 { --kz-cor: #be123c; --kz-cor-clara: #f43f5e; }                          /* Combustivel: vermelho-rosado */
 
 /* Aplicativos da obra: icones soltos, sem cartao (como a tela inicial do celular) */
 .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
