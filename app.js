@@ -230,36 +230,52 @@ function validarLink(valor) {
    02b. LANCADOR DE APLICATIVOS (icones e cores de cada controle)
    ========================================================================== */
 
-/** Desenho (SVG 24x24, traco) de cada controle. */
+/**
+ * Desenho (SVG 24x24) de cada controle, em duas tonalidades:
+ *  - traco branco (forma principal);
+ *  - class="f": preenchimento branco translucido (da volume);
+ *  - class="a" / "af": destaque na cor --kz-destaque (traco / preenchimento).
+ */
 const ICONES_APP = {
-  efetivo: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>',
-  custos: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-1-1.7-1.6-3-1.6-1.8 0-3 1-3 2.3 0 3.2 6 1.8 6 4.8 0 1.3-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.2-1.7M12 6v1.6M12 16.9v1.6"/>',
-  medicao: '<rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6 8v3.5M9.5 8v2M13 8v3.5M16.5 8v2M20 8v3.5"/>',
-  faturamento: '<path d="M6 3h12v18l-2.5-1.6L13 21l-2.5-1.6L8 21l-2-1.4V3z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
-  histograma: '<path d="M3 21h18"/><rect x="5" y="11" width="3" height="10"/><rect x="10.5" y="6" width="3" height="15"/><rect x="16" y="14" width="3" height="7"/>',
-  suprimentos: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
-  cronograma: '<rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v3M16 3v3"/><path d="M7 13h6M10 16.5h7"/>',
-  organograma: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
-  'relatorio-fotografico': '<path d="M4 7.5h3l1.7-2.5h6.6L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z"/><circle cx="12" cy="13.3" r="3.6"/>',
-  'relatorio-bexup': '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
-  atividades: '<rect x="4" y="3.5" width="16" height="17.5" rx="2"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h3M14 15.5h3"/>',
-  // RDO: capacete de obra sobre a folha do relatorio
-  rdo: '<path d="M6 21h12a1 1 0 001-1V11"/><path d="M5 11v9a1 1 0 001 1"/><path d="M8.5 15h7M8.5 18h4.5"/><path d="M4 11h16"/><path d="M6 11a6 6 0 0112 0"/><path d="M10.5 5.3V8M13.5 5.3V8"/>',
-  // Combustivel: bomba de diesel
-  combustivel: '<rect x="4" y="3.5" width="10" height="17" rx="1.5"/><path d="M6.5 7h5v4h-5zM3 20.5h12"/><path d="M14 9h2.5a1.5 1.5 0 011.5 1.5V16a1.5 1.5 0 003 0V8.5L18.5 6"/>',
-  // 3D Obra: cubo em perspectiva
-  '3d': '<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4l8-4.6z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/><path d="M8 5.1l8 4.6" stroke-dasharray="1.5 2"/>',
-  // Dragagem: draga sobre a agua
-  dragagem: '<path d="M3 15h13l-1.8 3.2H5.2L3 15z"/><path d="M6 15v-4h5v4M11 11l6-6M17 5l2.5 4.5"/><path d="M2 21c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1"/>',
-  // Padronizador de BM: folha com regua/checagem
-  padronizador: '<path d="M7 3h7l4 4v14H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M14 3v4h4"/><path d="M9 12.5l2 2 4-4M9 18h6"/>',
-  padrao: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  // Efetivo: equipe com capacete
+  efetivo: '<path class="f" d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6z"/><circle class="f" cx="9" cy="8.6" r="3"/><circle cx="9" cy="8.6" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9.5" r="2.3"/><path d="M15.6 14.3c3 .3 5.4 2.6 5.4 5.7"/><path class="a" d="M5.4 7.4a3.6 3.6 0 017.2 0zM4.6 7.4h8.8"/>',
+  // Custos: moeda com cifrao em destaque
+  custos: '<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6.4" stroke-opacity=".45"/><path class="a" d="M14.4 9.6c-.5-.8-1.4-1.3-2.4-1.3-1.4 0-2.4.8-2.4 1.8 0 2.6 4.8 1.4 4.8 3.9 0 1-1 1.8-2.4 1.8-1.1 0-2.1-.5-2.6-1.4M12 6.9v1.4M12 15.7v1.4"/>',
+  // Medicao: regua com cota em destaque
+  medicao: '<rect class="f" x="2.5" y="10" width="19" height="9" rx="1.6"/><rect x="2.5" y="10" width="19" height="9" rx="1.6"/><path d="M6 10v3.6M9.5 10v2.2M13 10v3.6M16.5 10v2.2M20 10v3.6"/><path class="a" d="M4 5.5h16M4 4v3M20 4v3"/>',
+  // Faturamento: nota fiscal com total em destaque
+  faturamento: '<path class="f" d="M6 3h12v18l-2.5-1.6L13 21l-2.5-1.6L8 21l-2-1.4z"/><path d="M6 3h12v18l-2.5-1.6L13 21l-2.5-1.6L8 21l-2-1.4V3z"/><path d="M9 7.5h6M9 11h6"/><path class="a" d="M9 15h6"/>',
+  // Histograma: barras subindo com linha de tendencia
+  histograma: '<path d="M3 21h18"/><rect class="f" x="5" y="15" width="3" height="6"/><rect class="f" x="10.5" y="11.5" width="3" height="9.5"/><rect class="f" x="16" y="8" width="3" height="13"/><rect x="5" y="15" width="3" height="6"/><rect x="10.5" y="11.5" width="3" height="9.5"/><rect x="16" y="8" width="3" height="13"/><path class="a" d="M4 11.5l5-3.5 4 1.5L19.5 3.5M16 3.5h3.5V7"/>',
+  // Suprimentos: caixa com fita em destaque
+  suprimentos: '<path class="f" d="M12 3l8 4.5-8 4.5-8-4.5z"/><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/><path class="a" d="M8 5.25l8 4.5v3.5"/>',
+  // Cronograma: calendario com barras de Gantt
+  cronograma: '<path class="f" d="M3 6.5a2 2 0 012-2h14a2 2 0 012 2V9H3z"/><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v3M16 3v3"/><path class="a" d="M6.5 13h6"/><path d="M10 16.5h7.5"/>',
+  // Organograma: diretoria em destaque
+  organograma: '<rect class="f" x="3" y="16" width="6" height="5" rx="1"/><rect class="f" x="15" y="16" width="6" height="5" rx="1"/><rect class="af" x="9" y="3" width="6" height="5" rx="1" fill-opacity=".9"/><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
+  // Relatorio fotografico: camera com flash em destaque
+  'relatorio-fotografico': '<path class="f" d="M4 7.5h3l1.7-2.5h6.6L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z"/><path d="M4 7.5h3l1.7-2.5h6.6L17 7.5h3a1 1 0 011 1V19a1 1 0 01-1 1H4a1 1 0 01-1-1V8.5a1 1 0 011-1z"/><circle cx="12" cy="13.3" r="3.6"/><circle class="af" cx="12" cy="13.3" r="1.4"/><circle class="af" cx="18" cy="10.4" r=".9"/>',
+  // Relatorio BEXUP: prancheta com presilha em destaque
+  'relatorio-bexup': '<rect class="f" x="5" y="4" width="14" height="17" rx="2"/><rect x="5" y="4" width="14" height="17" rx="2"/><rect class="a" x="9" y="2.5" width="6" height="3.2" rx="1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
+  // Atividades: lista com marcacoes em destaque
+  atividades: '<rect class="f" x="4" y="3.5" width="16" height="17.5" rx="2"/><rect x="4" y="3.5" width="16" height="17.5" rx="2"/><path class="a" d="M7.5 9l1.5 1.5L11.5 8M7.5 15l1.5 1.5 2.5-2.5"/><path d="M14 9.5h3M14 15.5h3"/>',
+  // RDO: capacete de obra (destaque) sobre a folha do relatorio
+  rdo: '<path class="f" d="M5 11h14v9a1 1 0 01-1 1H6a1 1 0 01-1-1z"/><path d="M6 21h12a1 1 0 001-1V11"/><path d="M5 11v9a1 1 0 001 1"/><path d="M8.5 15h7M8.5 18h4.5"/><path class="af" d="M6 11a6 6 0 0112 0z" fill-opacity=".9"/><path class="a" d="M4 11h16M6 11a6 6 0 0112 0M10.5 5.3V8M13.5 5.3V8"/>',
+  // Combustivel: bomba de diesel com visor em destaque
+  combustivel: '<rect class="f" x="4" y="3.5" width="10" height="17" rx="1.5"/><rect x="4" y="3.5" width="10" height="17" rx="1.5"/><rect class="af" x="6.5" y="6.5" width="5" height="4" rx=".6" fill-opacity=".9"/><path d="M3 20.5h12"/><path d="M14 9h2.5a1.5 1.5 0 011.5 1.5V16a1.5 1.5 0 003 0V8.5L18.5 6"/>',
+  // 3D Obra: cubo em perspectiva com face de cima preenchida
+  '3d': '<path class="f" d="M12 2.8l8 4.6-8 4.6-8-4.6z"/><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4l8-4.6z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/><path class="a" d="M8 5.1l8 4.6" stroke-dasharray="1.5 2"/>',
+  // Dragagem: draga sobre a agua, cacamba em destaque
+  dragagem: '<path class="f" d="M3 15h13l-1.8 3.2H5.2z"/><path d="M3 15h13l-1.8 3.2H5.2L3 15z"/><path d="M6 15v-4h5v4M11 11l6-6"/><path class="a" d="M17 5l2.5 4.5h-3z"/><path d="M2 21c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1"/>',
+  // Padronizador de BM: folha com conferencia em destaque
+  padronizador: '<path class="f" d="M7 3h7l4 4v14H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M7 3h7l4 4v14H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M14 3v4h4"/><path class="a" d="M9 12.5l2 2 4-4"/><path d="M9 18h6"/>',
+  padrao: '<rect class="af" x="3.5" y="3.5" width="7" height="7" rx="1.5" fill-opacity=".9"/><rect class="f" x="13.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
 };
-/** Cor de cada controle (classes kz-cor-N do portal.css). */
+/** Cor de cada controle (classes kz-cor-N do portal.css); cada controle com a sua. */
 const COR_APP = {
   efetivo: 2, custos: 5, medicao: 3, faturamento: 1, histograma: 4, suprimentos: 7,
-  cronograma: 8, organograma: 2, 'relatorio-fotografico': 6, 'relatorio-bexup': 7, atividades: 4,
-  rdo: 9, combustivel: 10, '3d': 8, dragagem: 2, padronizador: 3,
+  cronograma: 11, organograma: 12, 'relatorio-fotografico': 6, 'relatorio-bexup': 13, atividades: 14,
+  rdo: 9, combustivel: 10, '3d': 15, dragagem: 16, padronizador: 17,
 };
 
 /** Chave do icone: pelo codigo do controle ou, nos controles proprios, pelo nome. */
@@ -278,7 +294,7 @@ function chaveApp(controle) {
 
 function iconeApp(chave, cor) {
   const caixa = h('span', { class: `kz-app__icone kz-cor-${cor}`, 'aria-hidden': 'true' });
-  caixa.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES_APP[chave]}</svg>`;
+  caixa.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONES_APP[chave]}</svg>`;
   return caixa;
 }
 
