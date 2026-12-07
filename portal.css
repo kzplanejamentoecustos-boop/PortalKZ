@@ -61,6 +61,11 @@
 .kz-app__icone .a { stroke: var(--kz-destaque, #fde047); }
 .kz-app__icone .af { fill: var(--kz-destaque, #fde047); stroke: none; }
 .kz-app:hover .kz-app__icone svg { transform: scale(1.06); }
+/* Icone 3D realista: sem fundo, a imagem ocupa o quadro inteiro (vale para todos os tamanhos) */
+.kz-app__icone.kz-app__icone--3d,
+.kz-obra__mini .kz-app__icone.kz-app__icone--3d { background: none; box-shadow: none; overflow: visible; }
+.kz-app__icone--3d img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(15,23,42,.22)); transition: transform .18s ease; }
+.kz-app:hover .kz-app__icone--3d img { transform: scale(1.06); }
 .kz-app__icone svg { transition: transform .18s ease; }
 .kz-app__sigla { font-size: 1.15rem; font-weight: 800; letter-spacing: .5px; }
 
