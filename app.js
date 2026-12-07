@@ -302,12 +302,13 @@ const ICONES_3D = {
   cronograma: 'spiral_calendar', faturamento: 'receipt', histograma: 'bar_chart', organograma: 'busts_in_silhouette',
   padronizador: 'memo', suprimentos: 'package', rdo: 'spiral_notepad',
   'relatorio-bexup': 'clipboard', 'relatorio-fotografico': 'camera',
+  padrao: 'toolbox',   // controle proprio da obra sem icone especifico
 };
 
 function iconeApp(chave, cor) {
   if (ICONES_3D[chave]) {
     const caixa3d = h('span', { class: 'kz-app__icone kz-app__icone--3d', 'aria-hidden': 'true' });
-    caixa3d.innerHTML = `<img src="icones/apps/${ICONES_3D[chave]}.png" alt="" draggable="false">`;
+    caixa3d.innerHTML = `<img src="icones/apps/${ICONES_3D[chave]}.png" alt="" draggable="false" decoding="async">`;
     return caixa3d;
   }
   const caixa = h('span', { class: `kz-app__icone kz-cor-${cor}`, 'aria-hidden': 'true' });
