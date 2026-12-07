@@ -292,25 +292,7 @@ function chaveApp(controle) {
   return Object.keys(ICONES_APP).find((k) => nome.includes(k.split('-')[0])) || 'padrao';
 }
 
-/**
- * Icones 3D realistas (Fluent Emoji 3D da Microsoft, licenca MIT), sem fundo.
- * Os controles que nao estao aqui continuam com o desenho de ICONES_APP.
- */
-const ICONES_3D = {
-  '3d': 'building_construction', atividades: 'hammer_and_wrench', combustivel: 'fuel_pump',
-  custos: 'coin', dragagem: 'anchor', efetivo: 'construction_worker', medicao: 'straight_ruler',
-  cronograma: 'spiral_calendar', faturamento: 'receipt', histograma: 'bar_chart', organograma: 'busts_in_silhouette',
-  padronizador: 'memo', suprimentos: 'package', rdo: 'spiral_notepad',
-  'relatorio-bexup': 'clipboard', 'relatorio-fotografico': 'camera',
-  padrao: 'toolbox',   // controle proprio da obra sem icone especifico
-};
-
 function iconeApp(chave, cor) {
-  if (ICONES_3D[chave]) {
-    const caixa3d = h('span', { class: 'kz-app__icone kz-app__icone--3d', 'aria-hidden': 'true' });
-    caixa3d.innerHTML = `<img src="icones/apps/${ICONES_3D[chave]}.png" alt="" draggable="false" decoding="async">`;
-    return caixa3d;
-  }
   const caixa = h('span', { class: `kz-app__icone kz-cor-${cor}`, 'aria-hidden': 'true' });
   caixa.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONES_APP[chave]}</svg>`;
   return caixa;
