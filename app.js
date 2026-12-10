@@ -181,12 +181,16 @@ function selecionarObra(obra, pagina = 'controles') {
   montarPortal(pagina);
 }
 
-function listaControles(obra) {
+function listaControles(obra, { comObsoletos = false } = {}) {
   // Um controle que entrou depois na lista de basicos (ex.: rdo) conta como basico tambem nas obras antigas,
   // a menos que o gestor tenha escolhido o tipo na edicao (tipoEscolhido).
-  return ordenar(Object.entries((obra && obra.controles) || {}).map(([id, c]) => ({
-    id, ...c, basico: c.tipoEscolhido ? Boolean(c.basico) : Boolean(c.basico || CONTROLES_BASICOS[id]),
-  })), 'nome');
+  // Controle obsoleto (obsoleto: true) some de "Minhas obras", dos aplicativos e dos acessos;
+  // so aparece em "Controles da obra" (comObsoletos), onde o gestor pode reativar.
+  return ordenar(Object.entries((obra && obra.controles) || {})
+    .filter(([, c]) => comObsoletos || !c.obsoleto)
+    .map(([id, c]) => ({
+      id, ...c, basico: c.tipoEscolhido ? Boolean(c.basico) : Boolean(c.basico || CONTROLES_BASICOS[id]),
+    })), 'nome');
 }
 
 function badgePapel(papel) {
@@ -525,6 +529,8 @@ function abrirEditorMembro(obra, membro, aoSalvar, senhaProvisoria = '', avisarJ
     campos,
     onEnviar: async (v) => {
       const novos = {};
+      // Mantem o acesso aos controles obsoletos (nao aparecem no formulario), para valer de novo se forem reativados.
+      listaControles(obra, { comObsoletos: true }).filter((c) => c.obsoleto && papeis[c.id]).forEach((c) => { novos[c.id] = papeis[c.id]; });
       if (v.padrao) novos['*'] = v.padrao;
       controles.forEach((c) => { if (v[`c_${c.id}`]) novos[c.id] = v[`c_${c.id}`]; });
       try {
@@ -903,15 +909,40 @@ function abrirControleProprio(obra, existente = null) {
     titulo: existente ? `Editar ${existente.nome}` : 'Cadastrar controle da obra',
     destruirAoFechar: true,
     conteudo: [
+      existente && existente.obsoleto ? criarAlerta({
+        tipo: 'warning', titulo: 'Controle obsoleto',
+        mensagem: 'Ele não aparece em "Minhas obras" nem nos aplicativos desta obra. Clique em "Reativar" para ele voltar.',
+      }) : null,
       criarAlerta({ tipo: 'info', mensagem: 'O controle é um aplicativo feito no padrão KZ e publicado no GitHub. Aqui você cadastra o nome, o link e o tipo (próprio da obra ou básico).' }),
       formulario.elemento,
     ],
     acoes: [
+      existente ? {
+        texto: existente.obsoleto ? 'Reativar' : 'Obsoleto',
+        icone: existente.obsoleto ? 'check' : 'olho',
+        variante: existente.obsoleto ? 'success' : 'warning',
+        fechar: false,
+        onClick: () => marcarObsoleto(obra, existente, !existente.obsoleto, modal),
+      } : null,
       { texto: 'Cancelar', variante: 'outline' },
       { texto: 'Salvar', variante: 'primary', fechar: false, onClick: () => formulario.enviar() },
-    ],
+    ].filter(Boolean),
   });
   modal.abrir();
+}
+
+/** Marca (ou desmarca) o controle como obsoleto: nao apaga nada, so esconde das obras. */
+async function marcarObsoleto(obra, controle, obsoleto, modal) {
+  const ok = await confirmar(obsoleto
+    ? { titulo: `Marcar ${controle.nome} como obsoleto?`, mensagem: 'Ele some de "Minhas obras" e dos aplicativos desta obra para todos. Nada é apagado: os dados e os acessos continuam guardados e voltam se você reativar.', textoConfirmar: 'Marcar como obsoleto' }
+    : { titulo: `Reativar ${controle.nome}?`, mensagem: 'Ele volta a aparecer em "Minhas obras" e nos aplicativos desta obra, com os acessos de antes.', textoConfirmar: 'Reativar' });
+  if (!ok) return;
+  const controles = { ...(obra.controles || {}) };
+  const atual = { ...(controles[controle.id] || {}) };
+  if (obsoleto) atual.obsoleto = true; else delete atual.obsoleto;
+  controles[controle.id] = atual;
+  modal.fechar();
+  await gravarControles(obra, controles, obsoleto ? 'Controle marcado como obsoleto' : 'Controle reativado');
 }
 
 /** O controle e o RDO quando o link aponta para .../rdo/ (mesma regra usada pelo app RDO). */
@@ -983,13 +1014,18 @@ function paginaConfigControles() {
   if (!obra || !ehGestorDaObra(obra)) return [criarAlerta({ tipo: 'warning', mensagem: 'Somente o gestor da obra acessa esta página.' })];
 
   const tabela = criarTabela({
-    dados: listaControles(obra),
+    dados: listaControles(obra, { comObsoletos: true }),
     altura: 'auto',
     compacta: true,
     vazio: { titulo: 'Nenhum controle ativo', mensagem: 'Use "Ativar controles básicos".' },
     colunas: [
       { campo: 'nome', titulo: 'Controle' },
-      { campo: 'basico', titulo: 'Tipo', render: (v) => (v ? criarBadge({ texto: 'Básico', variante: 'info' }) : criarBadge({ texto: 'Próprio da obra', variante: 'warning' })) },
+      {
+        campo: 'basico', titulo: 'Tipo',
+        render: (v, c) => h('div', { class: 'ctc-btn-group' },
+          v ? criarBadge({ texto: 'Básico', variante: 'info' }) : criarBadge({ texto: 'Próprio da obra', variante: 'warning' }),
+          c.obsoleto ? criarBadge({ texto: 'Obsoleto', variante: 'neutral' }) : null),
+      },
       { campo: 'id', titulo: 'Código', classe: 'ctc-mono' },
       {
         campo: 'aprovadores', titulo: 'Aprovadores', ordenavel: false,
