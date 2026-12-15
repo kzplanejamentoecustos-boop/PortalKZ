@@ -96,6 +96,7 @@
 .kz-cor-15 { --kz-cor: #0e7490; --kz-cor-clara: #06b6d4; }   /* 3D Obra: ciano */
 .kz-cor-16 { --kz-cor: #0369a1; --kz-cor-clara: #0ea5e9; }   /* Dragagem: azul-mar */
 .kz-cor-17 { --kz-cor: #a16207; --kz-cor-clara: #eab308; }   /* Padronizador de BM: dourado */
+.kz-cor-18 { --kz-cor: #5b3a29; --kz-cor-clara: #a47148; }   /* Ponto: marrom */
 /* Destaque amarelo; nos fundos quentes o destaque vira azul-marinho para aparecer */
 .kz-cor-3, .kz-cor-13, .kz-cor-14, .kz-cor-17 { --kz-destaque: #1e3a5f; }
 
