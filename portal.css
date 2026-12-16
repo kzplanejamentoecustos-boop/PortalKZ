@@ -393,3 +393,22 @@
   .kz-ctl-editor { grid-template-columns: 1fr; }
   .kz-ctl-previa { position: static; }
 }
+
+/* ---------- Controlador: titulo e logo do Portal ---------- */
+.kz-marca { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.kz-marca__previa { display: flex; align-items: center; gap: 14px; padding: 10px 18px 10px 10px; border-radius: 14px; background: var(--ctc-brand-900, #1e3a5f); color: #fff; }
+.kz-marca__logo { display: grid; place-items: center; min-width: 56px; height: 56px; padding: 0 6px; border-radius: 12px; background: rgba(255,255,255,.08); font-weight: 800; font-size: 1.3rem; color: #fff; }
+.kz-marca__logo img { max-height: 48px; max-width: 140px; object-fit: contain; display: block; }
+.kz-marca__logo--grande { height: 64px; min-width: 64px; }
+.kz-marca__logo--grande img { max-height: 56px; max-width: 160px; }
+.kz-marca__textos { display: flex; flex-direction: column; gap: 2px; }
+.kz-marca__titulo { font-weight: 800; font-size: 1.05rem; }
+.kz-marca__sub { font-size: .74rem; opacity: .75; }
+.kz-marca__info { flex: 1; min-width: 220px; font-size: .84rem; color: var(--ctc-color-text-muted); }
+.kz-marca__botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.kz-marca__dica { font-weight: 500; font-size: .76rem; color: var(--ctc-color-text-muted); }
+.kz-marca-topo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.kz-marca-topo__marca { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; background: var(--ctc-brand-900, #1e3a5f); color: #fff; }
+.kz-marca-topo__titulo { font-weight: 800; font-size: 1.15rem; overflow-wrap: anywhere; }
+.kz-marca-topo__dica { font-size: .72rem; color: var(--ctc-color-text-muted); }
+.kz-marca + .kz-ctl-rotulo, .kz-marca-topo ~ .kz-ctl-rotulo { margin-bottom: 14px; }

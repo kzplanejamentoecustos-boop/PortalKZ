@@ -461,6 +461,17 @@ export function criarObra({ codigo, nome, sigla, controles, autor }) {
   });
 }
 
+/**
+ * Titulo e logo do Portal (config/portal), trocados no Controlador.
+ * Leitura aberta (a tela de login tambem mostra); so o gestor geral grava (firestore.rules).
+ */
+export const lerIdentidadePortal = () => executar(async ({ db, fs }) => {
+  const d = await fs.getDoc(fs.doc(db, 'config', 'portal'));
+  return d.exists() ? d.data() : null;
+});
+export const salvarIdentidadePortal = ({ titulo, logo }, autor) => executar(({ db, fs }) =>
+  fs.setDoc(fs.doc(db, 'config', 'portal'), { titulo, logo: logo || '', atualizadoEm: new Date().toISOString(), atualizadoPor: autor }));
+
 /** Atualiza campos da obra (gestor geral: tudo; gestor da obra: so "controles"). */
 export const atualizarObra = (codigo, campos, autor) => executar(({ db, fs }) =>
   fs.updateDoc(fs.doc(db, 'obras', codigo), { ...campos, atualizadoEm: new Date().toISOString(), atualizadoPor: autor }));

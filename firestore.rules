@@ -115,13 +115,21 @@ service cloud.firestore {
       }
     }
 
+    // ---------- Título e logo do Portal (Controlador) ----------
+    // Todos leem (a tela de login também mostra); só o gestor geral troca.
+    match /config/{documento} {
+      allow read: if true;
+      allow write: if ehGestorGeral();
+    }
+
     // ---------- Coleções ANTIGAS já migradas para obras/{obra}/... ----------
     // Fechadas para os apps antigos (cache ou cópia salva do HTML). Só gestor geral lê (backup/migração).
     function colecoesMigradas() {
       return [
         'Controle de Efetivo',
         'ctc_faturamento_direto_versoes', 'ctc_faturamento_direto_versoes_conteudo',
-        'Controle de Faturamento Direto'
+        'Controle de Faturamento Direto',
+        'Controle de Custo'   // Controle de Custos Rev90: dados agora em obras/{obra}/custos
       ];
     }
     match /{colecao}/{caminho=**} {
@@ -132,7 +140,7 @@ service cloud.firestore {
     // Cada app migrado sai daqui. Quando todos migrarem, apague este bloco.
     match /{colecao}/{caminho=**} {
       allow read, write: if !(colecao in colecoesMigradas())
-        && !(colecao in ['acessos', 'gestores_gerais', 'usuarios', 'usuarios_email', 'obras']);
+        && !(colecao in ['acessos', 'gestores_gerais', 'usuarios', 'usuarios_email', 'obras', 'config']);
     }
   }
 }

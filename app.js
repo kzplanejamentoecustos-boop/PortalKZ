@@ -25,11 +25,11 @@
    ========================================================================== */
 
 import {
-  h, montarAplicativo, criarPainel, criarKpi, criarChips, criarBadge, criarAlerta, criarCard, criarIcone,
+  h, conteudoLogo, montarAplicativo, criarPainel, criarKpi, criarChips, criarBadge, criarAlerta, criarCard, criarIcone,
   criarTabela, criarFormulario, criarModal, confirmar, solicitarValor, criarBotao, toast, notificar,
 } from './compartilhado/componentes.js';
 
-import { formatarData, ordenar } from './compartilhado/funcionalidades.js';
+import { formatarData, ordenar, lerImagemComoDataURL } from './compartilhado/funcionalidades.js';
 
 import {
   iniciarFirebase, observarLogin, sair, carregarPerfil, garantirCadastro,
@@ -37,6 +37,7 @@ import {
   PAPEIS, papelNoControle, codigoObra, criarObra, atualizarObra, atualizarControlesObra,
   listarMembros, salvarMembro, removerMembro, buscarUsuarioPorEmail, listarUsuarios,
   contarDocumentos, migrarColecao, cadastrarPessoa, enviarEmailDeSenha,
+  lerIdentidadePortal, salvarIdentidadePortal,
 } from './compartilhado/acesso-kz.js';
 
 
@@ -54,7 +55,29 @@ const FIREBASE = {
   appId: '1:755715307647:web:6573d0437b23b880bae74a',
 };
 
-const MARCA = { logo: 'KZ', titulo: 'Portal KZ Planejamento' };
+const MARCA_PADRAO = { logo: 'KZ', titulo: 'Portal KZ Planejamento' };
+const CHAVE_MARCA = 'kz-portal-marca';
+/** Titulo e logo do Portal: o escolhido no Controlador (config/portal), guardado tambem neste aparelho
+ *  para a tela de login ja abrir com ele. Vazio = padrao KZ. */
+let MARCA = (() => {
+  try { const m = JSON.parse(localStorage.getItem(CHAVE_MARCA) || 'null'); if (m) return { logo: m.logo || MARCA_PADRAO.logo, titulo: m.titulo || MARCA_PADRAO.titulo }; } catch (_) { /* sem cache */ }
+  return { ...MARCA_PADRAO };
+})();
+document.title = MARCA.titulo;
+
+/** Aplica titulo/logo novos: guarda no aparelho e atualiza a tela de login e a aba. */
+function aplicarMarca(dados) {
+  const anterior = JSON.stringify(MARCA);
+  MARCA = { logo: (dados && dados.logo) || MARCA_PADRAO.logo, titulo: (dados && dados.titulo) || MARCA_PADRAO.titulo };
+  try { localStorage.setItem(CHAVE_MARCA, JSON.stringify(MARCA)); } catch (_) { /* aparelho sem espaco: segue sem cache */ }
+  document.title = MARCA.titulo;
+  const logo = telaLogin.elemento.querySelector('.ctc-landing__logo');
+  if (logo) logo.replaceChildren(conteudoLogo(MARCA.logo));
+  const titulo = telaLogin.elemento.querySelector('.ctc-landing__title');
+  if (titulo) titulo.textContent = MARCA.titulo;
+  // Portal ja aberto com o titulo/logo antigo (guardado no aparelho): monta de novo com o novo
+  if (app && anterior !== JSON.stringify(MARCA)) montarPortal(app.paginaAtual());
+}
 const RODAPE = 'KZ App Standard v1.7 — acesso controlado pelo Firebase (login e regras por obra).';
 const ENDERECO = 'https://kzplanejamentoecustos-boop.github.io/';
 const PORTAL_URL = `${ENDERECO}PortalKZ/`;
@@ -1218,7 +1241,20 @@ function paginaControlador() {
         onClick: () => abrirEditorControlador(c, i),
       }));
   }));
+  const ehImagem = /^(data:image|https?:|\.?\/)/.test(String(MARCA.logo));
+  const identidade = criarPainel({
+    titulo: 'Título e logo do Portal', icone: 'painel',
+    conteudo: h('div', { class: 'kz-marca' },
+      h('div', { class: 'kz-marca__previa' },
+        h('div', { class: 'kz-marca__logo' }, conteudoLogo(MARCA.logo)),
+        h('div', { class: 'kz-marca__textos' },
+          h('span', { class: 'kz-marca__titulo' }, MARCA.titulo),
+          h('span', { class: 'kz-marca__sub' }, ehImagem ? 'Logo: imagem enviada' : 'Logo: texto padrão KZ'))),
+      h('div', { class: 'kz-marca__info' }, 'Aparece no topo do Portal, no alto do Menu e na tela de entrada (login), para todos.'),
+      criarBotao({ texto: 'Editar título e logo', icone: 'editar', variante: 'primary', onClick: abrirEditorMarca })),
+  }).elemento;
   return [
+    identidade,
     criarAlerta({ tipo: 'info', mensagem: 'Aqui você muda o nome e o logo (ícone e cor) de cada controle. A mudança vale para todas as obras que usam o controle e para as obras novas.' }),
     criarPainel({
       titulo: 'Controlador', icone: 'editar', tag: `${itens.length} controles`, semEspaco: true,
@@ -1227,6 +1263,65 @@ function paginaControlador() {
         grade),
     }).elemento,
   ];
+}
+
+/** Editor do titulo e da logo do Portal (config/portal). */
+function abrirEditorMarca() {
+  let logo = /^(data:image|https?:)/.test(String(MARCA.logo)) ? MARCA.logo : '';
+  let titulo = MARCA.titulo;
+  const previaLogo = h('div', { class: 'kz-marca__logo kz-marca__logo--grande' });
+  const previaTitulo = h('span', { class: 'kz-marca-topo__titulo' });
+  const botaoRemover = criarBotao({ texto: 'Voltar ao KZ', icone: 'lixeira', variante: 'ghost', tamanho: 'sm', onClick: () => { logo = ''; desenhar(); } });
+  const desenhar = () => {
+    previaLogo.replaceChildren(conteudoLogo(logo || MARCA_PADRAO.logo));
+    previaTitulo.textContent = titulo || MARCA_PADRAO.titulo;
+    botaoRemover.disabled = !logo;
+  };
+  const entrada = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml', class: 'ctc-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  entrada.addEventListener('change', async () => {
+    const arquivo = entrada.files[0];
+    entrada.value = '';
+    if (!arquivo) return;
+    try { logo = await lerImagemComoDataURL(arquivo, { ladoMaximo: 320 }); desenhar(); }
+    catch (erro) { toast.erro('Imagem não carregada', erro.message); }
+  });
+  const campo = h('input', { type: 'text', class: 'ctc-input', value: titulo, maxlength: 60, 'aria-label': 'Título do Portal', onInput: (e) => { titulo = e.target.value; erro.textContent = ''; desenhar(); } });
+  const erro = h('span', { class: 'kz-ctl-erro' });
+  desenhar();
+
+  const modal = criarModal({
+    titulo: 'Título e logo do Portal', tamanho: 'md', destruirAoFechar: true,
+    conteudo: [
+      h('div', { class: 'kz-marca-topo' }, h('div', { class: 'kz-marca-topo__marca' }, previaLogo, previaTitulo), h('span', { class: 'kz-marca-topo__dica' }, 'Prévia do topo')),
+      h('label', { class: 'kz-ctl-rotulo' }, 'Título', campo, erro),
+      h('div', { class: 'kz-ctl-rotulo' }, 'Logo',
+        h('div', { class: 'kz-marca__botoes' },
+          criarBotao({ texto: 'Enviar imagem da logo', icone: 'upload', variante: 'outline', tamanho: 'sm', onClick: () => entrada.click() }),
+          botaoRemover),
+        h('span', { class: 'kz-marca__dica' }, 'PNG, JPG, GIF, WEBP ou SVG. A imagem é reduzida automaticamente. Fundo transparente fica melhor no topo azul.'),
+        entrada),
+    ],
+    acoes: [
+      { texto: 'Cancelar', variante: 'outline' },
+      {
+        texto: 'Salvar para todos', variante: 'primary', icone: 'check',
+        onClick: async () => {
+          const limpo = titulo.trim();
+          if (limpo.length < 3) { erro.textContent = 'Use pelo menos 3 letras.'; campo.focus(); return false; }
+          try {
+            await salvarIdentidadePortal({ titulo: limpo, logo }, perfil.email);
+            toast.sucesso('Título e logo salvos', 'Já aparecem para todos.');
+            modal.fechar();
+            aplicarMarca({ titulo: limpo, logo });   // monta o Portal de novo com o titulo/logo novos
+          } catch (e) {
+            toast.erro('Não foi possível salvar', e.message);
+          }
+          return false;
+        },
+      },
+    ],
+  });
+  modal.abrir();
 }
 
 function abrirEditorControlador(item, indice) {
@@ -1714,6 +1809,7 @@ function souGestor() {
 (async () => {
   try {
     await iniciarFirebase(FIREBASE);
+    lerIdentidadePortal().then(aplicarMarca).catch(() => { /* sem titulo/logo salvos: fica o atual */ });
   } catch (erro) {
     telaLogin.mostrar();
     toast.erro('Firebase indisponível', erro.message);
