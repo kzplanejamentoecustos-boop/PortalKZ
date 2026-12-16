@@ -824,34 +824,7 @@ function acoesMembro(obra, linha, atualizar) {
     }));
 }
 
-function badgePerfilMembro(linha) {
-  if (linha.gestor) return criarBadge({ texto: 'Gestor', variante: 'solid' });
-  return linha.grupo === 'sem' ? criarBadge({ texto: 'Sem acesso', variante: 'warning' }) : criarBadge({ texto: 'Membro', variante: 'neutral' });
-}
-
-/** Cartao de uma pessoa da equipe: perfil, quantos controles e a lista de acessos. */
-function cartaoMembro(obra, m, totalControles, atualizar) {
-  const av = avatarPessoa(m);
-  const corClasse = [...av.classList].find((c) => c.startsWith('kz-cor-'));
-  const qtd = m.gestor ? totalControles : m.qtd;
-  const corpo = m.gestor
-    ? h('div', { class: 'kz-cartao__todos' }, criarIcone('configuracao'), h('span', {}, 'Gestor da obra: acesso a todos os controles'))
-    : (m.acessos.length
-      ? h('ul', { class: 'kz-cartao__lista' }, m.acessos.map((a, i) => h('li', { class: `kz-papel--${a.papel}` },
-        a.controle ? iconeApp(chaveApp(a.controle), COR_APP[chaveApp(a.controle)] || (i % 8) + 1) : h('span', { class: 'kz-acesso__todos' }, criarIcone('tabela')),
-        h('span', { class: 'kz-cartao__ctrl' }, a.nome),
-        h('span', { class: 'kz-pilula' }, ROTULO_ACESSO[a.papel] || a.papel))))
-      : h('div', { class: 'kz-cartao__vazio' }, criarIcone('alerta'), 'Nenhum controle liberado'));
-  return h('article', { class: `kz-cartao ${corClasse}${m.grupo === 'sem' ? ' kz-cartao--sem' : ''}` },
-    h('div', { class: 'kz-cartao__topo' }),
-    h('div', { class: 'kz-cartao__cab' }, av,
-      h('div', { class: 'kz-pessoa__textos' }, h('span', { class: 'kz-pessoa__nome' }, m.nome || '—'), h('span', { class: 'kz-pessoa__email', title: m.email || '' }, m.email || '')),
-      badgePerfilMembro(m)),
-    h('div', { class: 'kz-cartao__meta' }, h('b', {}, qtd), ` de ${totalControles} controles`,
-      h('span', { class: 'kz-barra' }, h('span', { style: `width:${Math.round(100 * qtd / Math.max(1, totalControles))}%` }))),
-    corpo,
-    h('div', { class: 'kz-cartao__rodape' }, acoesMembro(obra, m, atualizar)));
-}
+const LETRA_PAPEL = { gestor: 'G', admin: 'A', editor: 'E', leitor: 'L', nenhum: '×' };
 
 function paginaEquipe() {
   const obra = obraAtual;
@@ -861,29 +834,51 @@ function paginaEquipe() {
   const painel = painelAssincrono({ titulo: `Equipe — ${obra.nome}`, icone: 'usuario', tag: obra.sigla, semEspaco: true }, async () => {
     const controles = listaControles(obra);
     const membros = ordenar(await listarMembros(obra.id), 'nome').map((m) => {
-      const qtd = controles.filter((c) => { const p = papelEfetivoEquipe(m, c); return p && p !== 'nenhum'; }).length;
-      return { ...m, acessos: acessosDoMembro(m, obra), qtd, grupo: m.gestor ? 'gestor' : (qtd ? 'membro' : 'sem'), acessoTexto: resumoAcesso(m, obra) };
+      const efetivos = controles.map((c) => ({ controle: c, papel: papelEfetivoEquipe(m, c) }));
+      const qtd = efetivos.filter((e) => e.papel && e.papel !== 'nenhum').length;
+      return { ...m, efetivos, qtd, grupo: m.gestor ? 'gestor' : (qtd ? 'membro' : 'sem'), acessoTexto: resumoAcesso(m, obra) };
     });
     const conta = (g) => membros.filter((m) => m.grupo === g).length;
 
-    // Numeros da equipe no topo
-    const kpis = h('div', { class: 'ctc-grid ctc-grid--4 kz-equipe__kpis' },
-      criarKpi({ rotulo: 'Pessoas na obra', valor: membros.length, icone: 'usuario', solido: true, sub: `${controles.length} controles ativos` }).elemento,
-      criarKpi({ rotulo: 'Gestores da obra', valor: conta('gestor'), icone: 'configuracao', sub: 'acesso a todos os controles' }).elemento,
-      criarKpi({ rotulo: 'Membros com acesso', valor: conta('membro'), icone: 'check', variante: 'success', sub: 'liberados por controle' }).elemento,
-      criarKpi({ rotulo: 'Sem acesso a controles', valor: conta('sem'), icone: 'alerta', variante: conta('sem') ? 'warning' : undefined, sub: conta('sem') ? 'libere em Editar' : 'ninguém pendente' }).elemento);
+    // Resumo compacto no topo
+    const resumo = h('div', { class: 'kz-resumo' },
+      h('span', { class: 'kz-resumo__item' }, h('b', {}, membros.length), ' pessoas'),
+      h('span', { class: 'kz-resumo__item' }, h('b', {}, conta('gestor')), ' gestores'),
+      h('span', { class: 'kz-resumo__item' }, h('b', {}, conta('membro')), ' membros'),
+      h('span', { class: `kz-resumo__item${conta('sem') ? ' kz-resumo__item--alerta' : ''}` }, h('b', {}, conta('sem')), ' sem acesso'));
 
-    // Um cartao por pessoa
-    const cartoes = membros.map((m) => ({ m, el: cartaoMembro(obra, m, controles.length, atualizar) }));
-    const vazio = h('div', { class: 'kz-cartoes__vazio' }, criarIcone('busca'), h('b', {}, 'Ninguém encontrado'), h('span', {}, 'Use "Adicionar pessoa" ou mude o filtro.'));
+    // Matriz pessoa x controle: letra do papel em cada celula
+    const cab = h('tr', {}, h('th', { class: 'kz-matriz__pessoa' }, 'Pessoa'),
+      controles.map((c, i) => {
+        const k = chaveApp(c);
+        return h('th', { class: 'kz-matriz__ctrl', title: c.nome }, iconeApp(k, COR_APP[k] || (i % 8) + 1), h('span', {}, c.nome.replace(/^Controle de /, '')));
+      }),
+      h('th', { class: 'kz-matriz__acoes' }, ''));
+    const linhas = membros.map((m) => ({
+      m,
+      el: h('tr', { class: m.grupo === 'sem' ? 'kz-matriz--sem' : '' },
+        h('td', { class: 'kz-matriz__pessoa' }, h('div', { class: 'kz-pessoa' }, avatarPessoa(m),
+          h('div', { class: 'kz-pessoa__textos' }, h('span', { class: 'kz-pessoa__nome' }, m.nome || '—'), h('span', { class: 'kz-pessoa__email', title: m.email || '' }, m.email || '')))),
+        m.efetivos.map((e) => h('td', { class: 'kz-matriz__cel' }, e.papel
+          ? h('span', { class: `kz-letra kz-papel--${e.papel}`, title: `${e.controle.nome}: ${ROTULO_ACESSO[e.papel] || e.papel}` }, LETRA_PAPEL[e.papel] || '?')
+          : h('span', { class: 'kz-matriz__vazio', title: `${e.controle.nome}: não liberado` }, '·'))),
+        h('td', { class: 'kz-matriz__acoes' }, acoesMembro(obra, m, atualizar))),
+    }));
+    const total = h('tr', { class: 'kz-matriz__total' }, h('td', { class: 'kz-matriz__pessoa' }, 'Pessoas com acesso'),
+      controles.map((c) => h('td', { class: 'kz-matriz__cel' }, String(membros.filter((m) => { const p = papelEfetivoEquipe(m, c); return p && p !== 'nenhum'; }).length))),
+      h('td', { class: 'kz-matriz__acoes' }, ''));
+    const vazio = h('div', { class: 'kz-matriz__nada' }, criarIcone('busca'), h('b', {}, 'Ninguém encontrado'), h('span', {}, 'Use "Adicionar pessoa" ou mude o filtro.'));
     vazio.hidden = true;
+    const matriz = membros.length
+      ? h('div', { class: 'kz-matriz' }, h('table', {}, h('thead', {}, cab), h('tbody', {}, linhas.map((l) => l.el)), h('tfoot', {}, total)))
+      : h('div', { class: 'kz-matriz__nada' }, criarIcone('usuario'), h('b', {}, 'Ninguém na equipe ainda'), h('span', {}, 'Use "Adicionar pessoa" para liberar alguém.'));
 
     // Filtro rapido + busca (nome, e-mail ou controle)
     let grupo = ''; let termo = '';
     const aplicar = () => {
       const t = termo.toLowerCase();
       let visiveis = 0;
-      cartoes.forEach(({ m, el }) => {
+      linhas.forEach(({ m, el }) => {
         const ok = (!grupo || m.grupo === grupo) && (!t || `${m.nome || ''} ${m.email || ''} ${m.acessoTexto}`.toLowerCase().includes(t));
         el.hidden = !ok; if (ok) visiveis += 1;
       });
@@ -901,12 +896,14 @@ function paginaEquipe() {
     });
     const busca = h('label', { class: 'kz-busca kz-equipe__busca' }, criarIcone('busca'),
       h('input', { type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar por nome, e-mail ou controle', 'aria-label': 'Buscar na equipe', onInput: (e) => { termo = e.target.value.trim(); aplicar(); } }));
+    const legenda = h('div', { class: 'kz-legenda' }, h('span', { class: 'kz-legenda__titulo' }, 'Papéis:'),
+      ['gestor', 'admin', 'editor', 'leitor', 'nenhum'].map((p) => h('span', { class: `kz-legenda__item kz-papel--${p}` }, h('b', { class: 'kz-letra' }, LETRA_PAPEL[p]), ROTULO_ACESSO[p])));
 
     return h('div', { class: 'kz-equipe' },
-      kpis,
-      h('div', { class: 'kz-equipe__barra' }, chips.elemento, busca),
-      membros.length ? h('div', { class: 'kz-cartoes' }, cartoes.map((c) => c.el)) : null,
-      membros.length ? vazio : h('div', { class: 'kz-cartoes__vazio' }, criarIcone('usuario'), h('b', {}, 'Ninguém na equipe ainda'), h('span', {}, 'Use "Adicionar pessoa" para liberar alguém.')));
+      h('div', { class: 'kz-equipe__barra' }, resumo, busca),
+      h('div', { class: 'kz-equipe__barra' }, chips.elemento, legenda),
+      matriz,
+      vazio);
   });
 
   return [
