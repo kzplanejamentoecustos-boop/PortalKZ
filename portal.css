@@ -341,3 +341,55 @@
   .kz-matriz .kz-pessoa__email { display: none; }
   .kz-matriz .kz-avatar { width: 30px; height: 30px; font-size: .7rem; }
 }
+
+/* ---------- Controlador (gestor geral): nome, icone e cor dos controles ---------- */
+.kz-controlador { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.kz-controlador__busca { max-width: 360px; height: 40px; border-radius: 12px; }
+.kz-ctls { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.kz-ctl {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--ctc-color-border); border-radius: 16px; background: var(--ctc-color-surface);
+  box-shadow: inset 4px 0 0 var(--kz-cor); transition: box-shadow .15s, transform .15s;
+}
+.kz-ctl:hover { box-shadow: inset 4px 0 0 var(--kz-cor), 0 8px 20px rgba(15,23,42,.08); transform: translateY(-1px); }
+.kz-ctl[hidden] { display: none; }
+.kz-ctl .kz-app__icone { width: 48px; height: 48px; border-radius: 14px; }
+.kz-ctl .kz-app__icone svg { width: 28px; height: 28px; }
+.kz-ctl__textos { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.kz-ctl__nome { font-weight: 700; color: var(--ctc-color-text-strong); }
+.kz-ctl__info { font-size: .78rem; color: var(--ctc-color-text-muted); display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.kz-ctl__selo { margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; font-weight: 700; font-size: .68rem; }
+
+.kz-ctl-editor { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: start; }
+.kz-ctl-previa { position: sticky; top: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 12px; border-radius: 16px; background: linear-gradient(160deg, #f8fafc, #eef2f7); border: 1px solid var(--ctc-color-border); }
+.kz-ctl-previa__app { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.kz-ctl-previa__app .kz-app__icone { width: 84px; height: 84px; border-radius: 22px; }
+.kz-ctl-previa__app .kz-app__icone svg { width: 48px; height: 48px; }
+.kz-ctl-previa__nome { font-weight: 700; color: var(--ctc-color-text-strong); max-width: 170px; overflow-wrap: anywhere; }
+.kz-ctl-previa__dica { font-size: .72rem; color: var(--ctc-color-text-muted); }
+.kz-ctl-editor__campos { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.kz-ctl-rotulo { display: flex; flex-direction: column; gap: 6px; font-size: .82rem; font-weight: 700; color: var(--ctc-color-text-strong); }
+.kz-ctl-erro { font-weight: 500; color: #b91c1c; font-size: .78rem; min-height: 1em; }
+.kz-ctl-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.kz-ctl-galeria__item {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px;
+  border: 2px solid transparent; border-radius: 12px; background: #f8fafc; cursor: pointer;
+  font-size: .68rem; font-weight: 600; color: var(--ctc-color-text-muted);
+}
+.kz-ctl-galeria__item:hover { background: #eef2f7; }
+.kz-ctl-galeria__item .kz-app__icone { width: 38px; height: 38px; border-radius: 11px; }
+.kz-ctl-galeria__item .kz-app__icone svg { width: 22px; height: 22px; }
+.kz-ctl-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.kz-ctl-cores__item { width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; cursor: pointer; background: linear-gradient(150deg, var(--kz-cor-clara), var(--kz-cor)); box-shadow: 0 0 0 1px var(--ctc-color-border); }
+.kz-ctl--sel.kz-ctl-galeria__item { border-color: var(--ctc-brand-900, #1e3a5f); background: #fff; color: var(--ctc-color-text-strong); }
+.kz-ctl--sel.kz-ctl-cores__item { box-shadow: 0 0 0 2px var(--ctc-brand-900, #1e3a5f); transform: scale(1.1); }
+.kz-ctl-galeria__item:focus-visible, .kz-ctl-cores__item:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.kz-ctl-aviso { margin: 14px 0 0; font-size: .8rem; color: var(--ctc-color-text-muted); }
+
+@media (max-width: 767px) {
+  .kz-controlador { padding: 10px; }
+  .kz-controlador__busca { max-width: none; }
+  .kz-ctls { grid-template-columns: 1fr; }
+  .kz-ctl-editor { grid-template-columns: 1fr; }
+  .kz-ctl-previa { position: static; }
+}

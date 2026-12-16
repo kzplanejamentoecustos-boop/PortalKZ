@@ -157,7 +157,7 @@ function paginaPermitida(id) {
   if (id === 'inicio') return true;
   if (id === 'controles') return Boolean(obraAtual);
   if (id === 'equipe' || id === 'config-controles') return Boolean(obraAtual) && ehGestorDaObra(obraAtual);
-  if (id === 'obras' || id === 'usuarios' || id === 'migracao') return Boolean(perfil && perfil.gestorGeral);
+  if (id === 'obras' || id === 'controlador' || id === 'usuarios' || id === 'migracao') return Boolean(perfil && perfil.gestorGeral);
   return false;
 }
 
@@ -286,6 +286,7 @@ const COR_APP = {
 
 /** Chave do icone: pelo codigo do controle ou, nos controles proprios, pelo nome. */
 function chaveApp(controle) {
+  if (controle.icone && ICONES_APP[controle.icone]) return controle.icone;   // escolhido no Controlador
   if (ICONES_APP[controle.id]) return controle.id;
   // sem acentos, para "Relatório", "Combustível" etc. casarem com as chaves
   const nome = String(controle.nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -296,6 +297,12 @@ function chaveApp(controle) {
   if (nome.includes('dragagem')) return 'dragagem';
   if (nome.includes('padronizador') || /\bbm\b/.test(nome)) return 'padronizador';
   return Object.keys(ICONES_APP).find((k) => nome.includes(k.split('-')[0])) || 'padrao';
+}
+
+/** Cor do icone: a escolhida no Controlador ou a padrao do controle. */
+function corApp(controle, chave, i = 0) {
+  const n = Number(controle && controle.cor);
+  return n >= 1 && n <= 18 ? n : (COR_APP[chave] || (i % 8) + 1);
 }
 
 function iconeApp(chave, cor) {
@@ -344,7 +351,7 @@ function cartaoObra(obra, i) {
       h('span', { class: 'kz-obra__info' },
         ehGestorDaObra(obra) ? 'Você é gestor desta obra' : 'Você faz parte desta obra'),
       h('span', { class: 'kz-obra__mini' },
-        ...mostrar.map((c, j) => { const k = chaveApp(c); return iconeApp(k, COR_APP[k] || (j % 8) + 1); }),
+        ...mostrar.map((c, j) => { const k = chaveApp(c); return iconeApp(k, corApp(c, k, j)); }),
         resto > 0 ? h('span', { class: 'kz-obra__mais' }, `+${resto}`) : null),
       h('span', { class: 'kz-obra__rodape' },
         h('span', {}, `${liberados.length} aplicativo${liberados.length === 1 ? '' : 's'}`),
@@ -423,7 +430,7 @@ function paginaControles() {
   const botaoApp = (c, i) => {
     const papel = papelNoControle(obra.membro, c.id);
     const chave = chaveApp(c);
-    const cor = COR_APP[chave] || (i % 8) + 1;
+    const cor = corApp(c, chave, i);
     return h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, 'data-nome': c.nome.toLowerCase(), onClick: () => abrirControle(obra, c), title: `Abrir ${c.nome}` },
       c.basico ? null : h('span', { class: 'kz-app__marca' }, 'Da obra'),
       iconeApp(chave, cor),
@@ -851,7 +858,7 @@ function paginaEquipe() {
     const cab = h('tr', {}, h('th', { class: 'kz-matriz__pessoa' }, 'Pessoa'),
       controles.map((c, i) => {
         const k = chaveApp(c);
-        return h('th', { class: 'kz-matriz__ctrl', title: c.nome }, iconeApp(k, COR_APP[k] || (i % 8) + 1), h('span', {}, c.nome.replace(/^Controle de /, '')));
+        return h('th', { class: 'kz-matriz__ctrl', title: c.nome }, iconeApp(k, corApp(c, k, i)), h('span', {}, c.nome.replace(/^Controle de /, '')));
       }),
       h('th', { class: 'kz-matriz__acoes' }, ''));
     const linhas = membros.map((m) => ({
@@ -1147,6 +1154,159 @@ function paginaConfigControles() {
 
 
 /* =============================================================================
+   07b. PAGINA: CONTROLADOR (gestor geral) — nome, icone e cor dos controles
+   Grava em cada obra que tem o controle (controles.<id>.nome / .icone / .cor),
+   entao a mudanca vale para todas as obras. Obra nova copia o que foi escolhido aqui.
+   ========================================================================== */
+
+const NOME_ICONE = {
+  efetivo: 'Efetivo', custos: 'Custos', medicao: 'Medição', faturamento: 'Faturamento', histograma: 'Histograma',
+  suprimentos: 'Suprimentos', cronograma: 'Cronograma', organograma: 'Organograma', 'relatorio-fotografico': 'Fotográfico',
+  'relatorio-bexup': 'BEXUP', atividades: 'Atividades', rdo: 'RDO', combustivel: 'Combustível', '3d': '3D',
+  dragagem: 'Dragagem', padronizador: 'Padronizador', ponto: 'Ponto', padrao: 'Padrão',
+};
+const TOTAL_CORES = 18;
+
+/** Todos os controles de todas as obras, juntos pelo codigo (um item por controle). */
+function controlesDeTodasObras() {
+  const mapa = new Map();
+  (perfil.obras || []).forEach((o) => listaControles(o, { comObsoletos: true }).forEach((c) => {
+    const item = mapa.get(c.id) || { id: c.id, nome: c.nome, url: c.url, basico: c.basico, obras: [] };
+    item.obras.push(o);
+    if (c.personalizado) { item.nome = c.nome; item.icone = c.icone; item.cor = c.cor; item.personalizado = true; }
+    mapa.set(c.id, item);
+  }));
+  Object.entries(CONTROLES_BASICOS).forEach(([id, c]) => {
+    if (!mapa.has(id)) mapa.set(id, { id, nome: c.nome, url: c.url, basico: true, obras: [] });
+  });
+  return ordenar([...mapa.values()], 'nome');
+}
+
+/** O que o Controlador escolheu para um controle (usado ao criar obra nova). */
+function personalizacaoDoControle(id) {
+  const item = controlesDeTodasObras().find((c) => c.id === id && c.personalizado);
+  if (!item) return {};
+  const p = { nome: item.nome, personalizado: true };
+  if (item.icone) p.icone = item.icone;
+  if (item.cor) p.cor = item.cor;
+  return p;
+}
+
+function paginaControlador() {
+  const itens = controlesDeTodasObras();
+  const busca = h('input', {
+    type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar controle', 'aria-label': 'Buscar controle',
+    onInput: (e) => {
+      const t = e.target.value.trim().toLowerCase();
+      grade.querySelectorAll('.kz-ctl').forEach((el) => { el.hidden = Boolean(t) && !el.dataset.nome.includes(t); });
+    },
+  });
+  const grade = h('div', { class: 'kz-ctls' }, itens.map((c, i) => {
+    const k = chaveApp(c);
+    const semObra = !c.obras.length;
+    return h('article', { class: `kz-ctl kz-cor-${corApp(c, k, i)}`, 'data-nome': c.nome.toLowerCase() },
+      h('div', { class: 'kz-ctl__marca' }, iconeApp(k, corApp(c, k, i))),
+      h('div', { class: 'kz-ctl__textos' },
+        h('span', { class: 'kz-ctl__nome' }, c.nome),
+        h('span', { class: 'kz-ctl__info' },
+          c.basico ? 'Básico' : 'Próprio da obra', ' · ',
+          semObra ? 'em nenhuma obra' : `${c.obras.length} ${c.obras.length === 1 ? 'obra' : 'obras'}`,
+          c.personalizado ? h('span', { class: 'kz-ctl__selo' }, 'Personalizado') : null)),
+      criarBotao({
+        texto: 'Editar', icone: 'editar', variante: 'outline', tamanho: 'sm', desabilitado: semObra,
+        titulo: semObra ? 'Ative este controle em uma obra para poder editar' : `Mudar nome e logo de ${c.nome}`,
+        onClick: () => abrirEditorControlador(c, i),
+      }));
+  }));
+  return [
+    criarAlerta({ tipo: 'info', mensagem: 'Aqui você muda o nome e o logo (ícone e cor) de cada controle. A mudança vale para todas as obras que usam o controle e para as obras novas.' }),
+    criarPainel({
+      titulo: 'Controlador', icone: 'editar', tag: `${itens.length} controles`, semEspaco: true,
+      conteudo: h('div', { class: 'kz-controlador' },
+        h('label', { class: 'kz-busca kz-controlador__busca' }, criarIcone('busca'), busca),
+        grade),
+    }).elemento,
+  ];
+}
+
+function abrirEditorControlador(item, indice) {
+  let icone = item.icone || null;
+  let cor = item.cor || null;
+  let nome = item.nome;
+
+  const chaveAtual = () => (icone && ICONES_APP[icone] ? icone : chaveApp({ id: item.id, nome }));
+  const corAtual = () => corApp({ cor }, chaveAtual(), indice);
+
+  const previa = h('div', { class: 'kz-ctl-previa' });
+  const galeria = h('div', { class: 'kz-ctl-galeria', role: 'radiogroup', 'aria-label': 'Ícone' });
+  const cores = h('div', { class: 'kz-ctl-cores', role: 'radiogroup', 'aria-label': 'Cor' });
+
+  const desenhar = () => {
+    const k = chaveAtual(); const n = corAtual();
+    previa.replaceChildren(
+      h('div', { class: `kz-ctl-previa__app kz-cor-${n}` }, iconeApp(k, n), h('span', { class: 'kz-ctl-previa__nome' }, nome || 'Nome do controle')),
+      h('span', { class: 'kz-ctl-previa__dica' }, icone || cor ? 'Logo escolhido' : 'Logo automático (pelo nome)'));
+    galeria.replaceChildren(...Object.keys(ICONES_APP).map((chave) => h('button', {
+      type: 'button', class: `kz-ctl-galeria__item${chave === k ? ' kz-ctl--sel' : ''}`, role: 'radio', 'aria-checked': String(chave === k), title: NOME_ICONE[chave] || chave,
+      onClick: () => { icone = chave; desenhar(); },
+    }, iconeApp(chave, n), h('span', {}, NOME_ICONE[chave] || chave))));
+    cores.replaceChildren(...Array.from({ length: TOTAL_CORES }, (_, j) => j + 1).map((num) => h('button', {
+      type: 'button', class: `kz-ctl-cores__item kz-cor-${num}${num === n ? ' kz-ctl--sel' : ''}`, role: 'radio', 'aria-checked': String(num === n), title: `Cor ${num}`,
+      onClick: () => { cor = num; desenhar(); },
+    })));
+  };
+
+  const campoNome = h('input', {
+    type: 'text', class: 'ctc-input', value: nome, maxlength: 60, 'aria-label': 'Nome do controle',
+    onInput: (e) => { nome = e.target.value; desenhar(); },
+  });
+  const erroNome = h('span', { class: 'kz-ctl-erro' });
+  desenhar();
+
+  const modal = criarModal({
+    titulo: `Controlador — ${item.nome}`, tamanho: 'lg', destruirAoFechar: true,
+    conteudo: [
+      h('div', { class: 'kz-ctl-editor' },
+        previa,
+        h('div', { class: 'kz-ctl-editor__campos' },
+          h('label', { class: 'kz-ctl-rotulo' }, 'Nome do controle', campoNome, erroNome),
+          h('div', { class: 'kz-ctl-rotulo' }, 'Ícone', galeria),
+          h('div', { class: 'kz-ctl-rotulo' }, 'Cor', cores))),
+      h('p', { class: 'kz-ctl-aviso' }, `Vale para ${item.obras.length} ${item.obras.length === 1 ? 'obra' : 'obras'}: ${item.obras.map((o) => o.sigla).join(', ')}.`),
+    ],
+    acoes: [
+      { texto: 'Usar logo automático', variante: 'ghost', onClick: () => { icone = null; cor = null; desenhar(); return false; } },
+      { texto: 'Cancelar', variante: 'outline', onClick: () => true },
+      {
+        texto: 'Salvar em todas as obras', variante: 'primary', icone: 'check',
+        onClick: async () => {
+          const limpo = nome.trim();
+          if (limpo.length < 3) { erroNome.textContent = 'Use pelo menos 3 letras.'; campoNome.focus(); return false; }
+          try {
+            await Promise.all(item.obras.map((o) => {
+              const atual = { ...((o.controles || {})[item.id] || {}) };
+              delete atual.icone; delete atual.cor;
+              const novo = { ...atual, nome: limpo, personalizado: true };
+              if (icone) novo.icone = icone;
+              if (cor) novo.cor = cor;
+              return atualizarControlesObra(o.id, { [item.id]: novo }, [], perfil.email);
+            }));
+            toast.sucesso('Controle atualizado', `${limpo} em ${item.obras.length} ${item.obras.length === 1 ? 'obra' : 'obras'}`);
+            modal.fechar();
+            await recarregar('controlador');
+          } catch (erro) {
+            toast.erro('Não foi possível salvar', erro.message);
+          }
+          return false;
+        },
+      },
+    ],
+  });
+  modal.abrir();
+}
+
+
+/* =============================================================================
    07. PAGINA: OBRAS (gestor geral)
    ========================================================================== */
 
@@ -1166,7 +1326,7 @@ function abrirNovaObra() {
     onEnviar: async (v) => {
       const codigo = codigoObra(v.sigla);
       const controles = {};
-      Object.entries(CONTROLES_BASICOS).forEach(([id, c]) => { if (v[`c_${id}`]) controles[id] = { ...c, basico: true }; });
+      Object.entries(CONTROLES_BASICOS).forEach(([id, c]) => { if (v[`c_${id}`]) controles[id] = { ...c, ...personalizacaoDoControle(id), basico: true }; });
       try {
         await criarObra({ codigo, nome: v.nome.trim(), sigla: v.sigla.trim().toUpperCase(), controles, autor: perfil.email });
         modal.fechar();
@@ -1446,6 +1606,7 @@ function montarPortal(paginaInicial = 'inicio') {
       titulo: 'Gestão geral',
       itens: [
         { id: 'obras', texto: 'Obras', icone: 'configuracao' },
+        { id: 'controlador', texto: 'Controlador', icone: 'editar' },
         { id: 'usuarios', texto: 'Usuários', icone: 'usuario' },
         { id: 'migracao', texto: 'Migração de dados', icone: 'upload' },
       ],
@@ -1478,6 +1639,7 @@ function montarPortal(paginaInicial = 'inicio') {
       titulo: 'Obras', caminho: ['Gestão geral'], render: paginaObras,
       acoes: perfil.gestorGeral ? [{ texto: 'Nova obra', icone: 'mais', variante: 'primary', onClick: abrirNovaObra }] : [],
     },
+    controlador: { titulo: 'Controlador', caminho: ['Gestão geral'], render: paginaControlador },
     usuarios: { titulo: 'Usuários', caminho: ['Gestão geral'], render: paginaUsuarios },
     migracao: { titulo: 'Migração de dados', caminho: ['Gestão geral'], render: paginaMigracao },
   };
