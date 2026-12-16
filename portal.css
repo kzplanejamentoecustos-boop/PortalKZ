@@ -319,7 +319,8 @@
 .kz-matriz tr[hidden] { display: none; }
 .kz-matriz__pessoa { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 230px; max-width: 280px; box-shadow: 1px 0 0 var(--ctc-color-border); }
 .kz-matriz__ctrl { min-width: 64px; width: 84px; max-width: 90px; font-weight: 600; font-size: .68rem; color: var(--ctc-color-text-muted); text-align: center; line-height: 1.15; }
-.kz-matriz__ctrl .kz-app__icone { display: grid; margin: 0 auto 4px; width: 30px; height: 30px; border-radius: 9px; }
+.kz-matriz thead th.kz-matriz__ctrl { vertical-align: top; }
+.kz-matriz__ctrl .kz-app__icone { display: grid; margin: 0 auto 6px; width: 30px; height: 30px; border-radius: 9px; }
 .kz-matriz__ctrl .kz-app__icone svg { width: 18px; height: 18px; }
 .kz-matriz__cel { text-align: center; }
 .kz-matriz tbody tr:hover td { background: #f8fafc; }
