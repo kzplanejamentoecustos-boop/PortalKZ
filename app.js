@@ -1132,47 +1132,88 @@ function paginaConfigControles() {
   const obra = obraAtual;
   if (!obra || !ehGestorDaObra(obra)) return [criarAlerta({ tipo: 'warning', mensagem: 'Somente o gestor da obra acessa esta página.' })];
 
-  const tabela = criarTabela({
-    dados: listaControles(obra, { comObsoletos: true }),
-    altura: 'auto',
-    compacta: true,
-    vazio: { titulo: 'Nenhum controle ativo', mensagem: 'Use "Ativar controles básicos".' },
-    colunas: [
-      { campo: 'nome', titulo: 'Controle' },
-      {
-        campo: 'basico', titulo: 'Tipo',
-        render: (v, c) => h('div', { class: 'ctc-btn-group' },
-          v ? criarBadge({ texto: 'Básico', variante: 'info' }) : criarBadge({ texto: 'Próprio da obra', variante: 'warning' }),
-          c.obsoleto ? criarBadge({ texto: 'Obsoleto', variante: 'neutral' }) : null),
-      },
-      { campo: 'id', titulo: 'Código', classe: 'ctc-mono' },
-      {
-        campo: 'aprovadores', titulo: 'Aprovadores', ordenavel: false,
-        render: (v, c) => (ehControleRdo(c)
-          ? h('div', { class: 'ctc-text-sm' },
-            LADOS_APROVACAO.map(({ lado }, i) => h('div', {}, `${i + 1}ª ${(v || {})[lado] || '— não definido'}`)))
-          : '—'),
-      },
-      {
-        campo: 'acoes', titulo: '', ordenavel: false, classe: 'ctc-col--actions',
-        render: (_, c) => h('div', { class: 'ctc-btn-group' },
-          ehControleRdo(c) ? criarBotao({ texto: 'Aprovadores', icone: 'usuario', variante: 'outline', tamanho: 'sm', titulo: 'Definir quem aprova o RDO', onClick: () => abrirAprovadoresRdo(obra, c) }) : null,
-          criarBotao({ icone: 'editar', variante: 'ghost', tamanho: 'sm', titulo: `Editar ${c.nome}`, onClick: () => abrirControleProprio(obra, c) }),
-          criarBotao({
-            icone: 'lixeira', variante: 'ghost', tamanho: 'sm', titulo: `Desativar ${c.nome}`,
-            onClick: async () => {
-              const ok = await confirmar({ titulo: `Desativar ${c.nome}?`, mensagem: 'O controle some do portal desta obra. Os dados gravados não são apagados e voltam se você ativar de novo.', textoConfirmar: 'Desativar', perigo: true });
-              if (!ok) return;
-              const controles = { ...(obra.controles || {}) };
-              delete controles[c.id];
-              await gravarControles(obra, controles, 'Controle desativado');
-            },
-          })),
-      },
-    ],
-  });
+  const todos = listaControles(obra, { comObsoletos: true }).map((c) => ({ ...c, grupo: c.obsoleto ? 'obsoleto' : (c.basico ? 'basico' : 'proprio') }));
+  const conta = (g) => todos.filter((c) => c.grupo === g).length;
+  const ativos = todos.filter((c) => !c.obsoleto);
+  const obsoletos = todos.filter((c) => c.obsoleto);
+  const icone = (c, i) => { const k = chaveApp(c); return iconeApp(k, corApp(c, k, i)); };
+  const badgeTipo = (c) => (c.basico ? criarBadge({ texto: 'Básico', variante: 'info' }) : criarBadge({ texto: 'Próprio da obra', variante: 'warning' }));
+  const aprovadoresDefinidos = (c) => LADOS_APROVACAO.filter(({ lado }) => (c.aprovadores || {})[lado]).length;
+  const semModal = { fechar() {} };
 
-  return [criarPainel({ titulo: `Controles da obra — ${obra.nome}`, icone: 'configuracao', tag: obra.sigla, semEspaco: true, conteudo: tabela.elemento }).elemento];
+  const desativar = async (c) => {
+    const ok = await confirmar({ titulo: `Desativar ${c.nome}?`, mensagem: 'O controle some do portal desta obra. Os dados gravados não são apagados e voltam se você ativar de novo.', textoConfirmar: 'Desativar', perigo: true });
+    if (!ok) return;
+    const controles = { ...(obra.controles || {}) };
+    delete controles[c.id];
+    await gravarControles(obra, controles, 'Controle desativado');
+  };
+  const bAprov = (c) => (ehControleRdo(c) ? criarBotao({ texto: 'Aprovadores', icone: 'usuario', variante: 'outline', tamanho: 'sm', titulo: 'Definir quem aprova o RDO', onClick: () => abrirAprovadoresRdo(obra, c) }) : null);
+  const bEditar = (c) => criarBotao({ icone: 'editar', variante: 'ghost', tamanho: 'sm', titulo: `Editar ${c.nome}`, onClick: () => abrirControleProprio(obra, c) });
+  const bObsoleto = (c) => criarBotao({
+    texto: c.obsoleto ? 'Reativar' : undefined, icone: c.obsoleto ? 'check' : 'olho', variante: c.obsoleto ? 'success' : 'ghost', tamanho: 'sm',
+    titulo: c.obsoleto ? `Reativar ${c.nome}` : `Marcar ${c.nome} como obsoleto`, onClick: () => marcarObsoleto(obra, c, !c.obsoleto, semModal),
+  });
+  const bDesativar = (c) => criarBotao({ icone: 'lixeira', variante: 'ghost', tamanho: 'sm', titulo: `Desativar ${c.nome}`, onClick: () => desativar(c) });
+
+  // Filtro rapido + busca (nome ou codigo)
+  let grupo = ''; let termo = '';
+  const itens = []; const secoes = [];
+  const registra = (el, c) => { el.dataset.ctl = c.id; itens.push({ el, c }); return el; };
+  const nada = h('div', { class: 'kz-cfg-nada' }, criarIcone('busca'), h('b', {}, 'Nenhum controle encontrado'), h('span', {}, 'Mude o filtro ou a busca.'));
+  nada.hidden = true;
+  const aplicar = () => {
+    const t = termo.toLowerCase();
+    itens.forEach(({ el, c }) => { el.hidden = !((!grupo || c.grupo === grupo) && (!t || `${c.nome} ${c.id}`.toLowerCase().includes(t))); });
+    secoes.forEach((s) => { s.hidden = !s.querySelector('[data-ctl]:not([hidden])'); });
+    nada.hidden = itens.some(({ el }) => !el.hidden);
+  };
+  const chips = criarChips({
+    rotulo: 'Filtrar controles', valor: '',
+    opcoes: [
+      { valor: '', texto: `Todos (${todos.length})` },
+      { valor: 'basico', texto: `Básicos (${conta('basico')})` },
+      { valor: 'proprio', texto: `Próprios da obra (${conta('proprio')})` },
+      { valor: 'obsoleto', texto: `Obsoletos (${conta('obsoleto')})` },
+    ],
+    onMudar: (v) => { grupo = v; aplicar(); },
+  });
+  const busca = h('label', { class: 'kz-busca kz-equipe__busca' }, criarIcone('busca'),
+    h('input', { type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar por nome ou código', 'aria-label': 'Buscar controle', onInput: (e) => { termo = e.target.value.trim(); aplicar(); } }));
+  const resumo = h('div', { class: 'kz-resumo' },
+    h('span', { class: 'kz-resumo__item' }, h('b', {}, ativos.length), ' ativos'),
+    h('span', { class: 'kz-resumo__item' }, h('b', {}, conta('basico')), ' básicos'),
+    h('span', { class: 'kz-resumo__item' }, h('b', {}, conta('proprio')), ' próprios'),
+    h('span', { class: `kz-resumo__item${obsoletos.length ? ' kz-resumo__item--alerta' : ''}` }, h('b', {}, obsoletos.length), ' obsoletos'));
+
+  // Ativos: icones grandes como na tela inicial (clique no icone abre o controle)
+  const tile = (c, i) => registra(h('article', { class: 'kz-cfg-tile' },
+    c.basico ? null : h('span', { class: 'kz-app__marca' }, 'Da obra'),
+    h('button', { type: 'button', class: 'kz-cfg-tile__abrir', title: `Abrir ${c.nome}`, onClick: () => abrirControle(obra, c) },
+      icone(c, i), h('span', { class: 'kz-cfg-tile__nome' }, c.nome)),
+    ehControleRdo(c)
+      ? h('span', { class: `kz-cfg-tile__aviso${aprovadoresDefinidos(c) === LADOS_APROVACAO.length ? '' : ' kz-cfg-tile__aviso--falta'}` }, `Aprovadores: ${aprovadoresDefinidos(c)} de ${LADOS_APROVACAO.length}`)
+      : h('code', { class: 'kz-cfg-cod' }, c.id),
+    h('div', { class: 'kz-cfg-tile__acoes' }, bAprov(c), bEditar(c), bObsoleto(c), bDesativar(c))), c);
+  const secAtivos = h('section', { class: 'kz-cfg-sec' },
+    h('h3', { class: 'kz-cfg-sec__tit' }, `Ativos na obra (${ativos.length})`, h('span', { class: 'kz-cfg-sec__dica' }, 'clique no ícone para abrir o controle')),
+    ativos.length
+      ? h('div', { class: 'kz-cfg-tiles' }, ativos.map((c) => tile(c, todos.indexOf(c))))
+      : h('div', { class: 'kz-cfg-nada' }, criarIcone('tabela'), h('b', {}, 'Nenhum controle ativo'), h('span', {}, 'Use "Ativar controles básicos" ou "Cadastrar controle".')));
+  if (ativos.length) secoes.push(secAtivos);
+
+  // Obsoletos: bloco separado, com Reativar
+  const secObs = obsoletos.length ? h('section', { class: 'kz-cfg-sec kz-cfg-sec--obs' },
+    h('h3', { class: 'kz-cfg-sec__tit' }, `Obsoletos (${obsoletos.length})`, h('span', { class: 'kz-cfg-sec__dica' }, 'escondidos de todos; os dados continuam guardados')),
+    h('div', { class: 'kz-cfg-lista' }, obsoletos.map((c) => registra(h('div', { class: 'kz-cfg-lista__item' }, icone(c, todos.indexOf(c)),
+      h('div', { class: 'kz-cfg-textos' }, h('span', { class: 'kz-cfg-nome' }, c.nome), h('code', { class: 'kz-cfg-cod' }, c.id)),
+      badgeTipo(c), h('span', { class: 'kz-cfg-espaco' }), bObsoleto(c), bEditar(c), bDesativar(c)), c)))) : null;
+  if (secObs) secoes.push(secObs);
+
+  return [h('div', { class: 'kz-equipe kz-cfg' },
+    h('div', { class: 'kz-equipe__barra' }, resumo, busca),
+    chips.elemento,
+    secAtivos, secObs, nada)];
 }
 
 

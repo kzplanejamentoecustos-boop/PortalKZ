@@ -412,3 +412,39 @@
 .kz-marca-topo__titulo { font-weight: 800; font-size: 1.15rem; overflow-wrap: anywhere; }
 .kz-marca-topo__dica { font-size: .72rem; color: var(--ctc-color-text-muted); }
 .kz-marca + .kz-ctl-rotulo, .kz-marca-topo ~ .kz-ctl-rotulo { margin-bottom: 14px; }
+
+/* ---------- Controles da obra: icones dos ativos + obsoletos a parte ---------- */
+.kz-cfg { background: var(--ctc-color-surface); border: 1px solid var(--ctc-color-border); border-radius: 16px; }
+.kz-cfg [data-ctl][hidden], .kz-cfg-sec[hidden], .kz-cfg-nada[hidden] { display: none !important; }
+.kz-cfg-espaco { flex: 1; }
+.kz-cfg-textos { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.kz-cfg-nome { font-weight: 700; color: var(--ctc-color-text-strong); }
+.kz-cfg-cod { font-size: .72rem; color: var(--ctc-color-text-muted); background: none; padding: 0; }
+.kz-cfg-sec { display: flex; flex-direction: column; gap: 10px; }
+.kz-cfg-sec__tit { margin: 6px 0 0; font-size: .95rem; color: var(--ctc-color-text-strong); display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.kz-cfg-sec__dica { font-size: .75rem; font-weight: 500; color: var(--ctc-color-text-muted); }
+.kz-cfg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.kz-cfg-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px 8px; border: 1px solid var(--ctc-color-border); border-radius: 18px; background: var(--ctc-color-surface); text-align: center; transition: box-shadow .15s, transform .15s; }
+.kz-cfg-tile:hover { box-shadow: 0 10px 24px rgba(15,23,42,.10); transform: translateY(-2px); }
+.kz-cfg-tile__abrir { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; padding: 0; border-radius: 12px; }
+.kz-cfg-tile__abrir:focus-visible { outline: 2px solid #2563eb; outline-offset: 4px; }
+.kz-cfg-tile__abrir .kz-app__icone { width: 62px; height: 62px; border-radius: 18px; }
+.kz-cfg-tile__abrir .kz-app__icone svg { width: 36px; height: 36px; }
+.kz-cfg-tile__nome { font-weight: 700; font-size: .85rem; color: var(--ctc-color-text-strong); line-height: 1.2; }
+.kz-cfg-tile__aviso { font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #dcfce7; color: #166534; }
+.kz-cfg-tile__aviso--falta { background: #fef3c7; color: #92400e; }
+.kz-cfg-tile__acoes { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--ctc-color-border); }
+.kz-cfg-tile .kz-app__marca { position: absolute; top: 8px; right: 8px; z-index: 2; }
+.kz-cfg-sec--obs { padding: 12px; border-radius: 16px; background: #f8fafc; border: 1px dashed #cbd5e1; }
+.kz-cfg-lista { display: flex; flex-direction: column; gap: 6px; }
+.kz-cfg-lista__item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: #fff; border: 1px solid var(--ctc-color-border); flex-wrap: wrap; }
+.kz-cfg-lista__item .kz-app__icone { width: 36px; height: 36px; border-radius: 11px; filter: grayscale(1); opacity: .5; flex: none; }
+.kz-cfg-lista__item .kz-app__icone svg { width: 21px; height: 21px; }
+.kz-cfg-nada { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 16px; color: var(--ctc-color-text-muted); text-align: center; }
+.kz-cfg-nada svg { width: 28px; height: 28px; }
+.kz-cfg-nada b { color: var(--ctc-color-text-strong); }
+
+@media (max-width: 767px) {
+  .kz-cfg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kz-cfg-lista__item .kz-cfg-espaco { display: none; }
+}
