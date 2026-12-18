@@ -29,7 +29,7 @@ import {
   criarTabela, criarFormulario, criarModal, confirmar, solicitarValor, criarBotao, toast, notificar,
 } from './compartilhado/componentes.js';
 
-import { formatarData, ordenar, lerImagemComoDataURL } from './compartilhado/funcionalidades.js';
+import { formatarData, ordenar, lerImagemComoDataURL, interpretarConfigFirebase } from './compartilhado/funcionalidades.js';
 
 import {
   iniciarFirebase, observarLogin, sair, carregarPerfil, garantirCadastro,
@@ -996,12 +996,21 @@ function abrirAtivarBasicos(obra) {
   modal.abrir();
 }
 
+/** Nuvem do controle: firebaseConfig guardado em obras/{obra}.controles.{id}.nuvem (o controle le e salva nele). */
+const CAMPOS_NUVEM = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+const textoNuvem = (nuvem) => (nuvem && nuvem.projectId
+  ? `const firebaseConfig = {\n${CAMPOS_NUVEM.filter((k) => nuvem[k]).map((k) => `  ${k}: "${nuvem[k]}",`).join('\n')}\n};`
+  : '');
+const resumoNuvem = (c) => (c.nuvem && c.nuvem.projectId
+  ? (c.nuvem.projectId === FIREBASE.projectId ? 'Nuvem: Portal KZ' : `Nuvem: ${c.nuvem.projectId}`)
+  : 'Nuvem: não definida');
+
 function abrirControleProprio(obra, existente = null) {
   const formulario = criarFormulario({
     colunas: 1,
     semBotoes: true,
     valores: existente
-      ? { nome: existente.nome, url: existente.url, tipo: existente.basico ? 'basico' : 'proprio' }
+      ? { nome: existente.nome, url: existente.url, tipo: existente.basico ? 'basico' : 'proprio', nuvem: textoNuvem(existente.nuvem) }
       : { tipo: 'proprio' },
     campos: [
       { nome: 'nome', rotulo: 'Nome do controle', obrigatorio: true, regras: { minCaracteres: 3, maxCaracteres: 60 } },
@@ -1011,8 +1020,19 @@ function abrirControleProprio(obra, existente = null) {
         opcoes: [{ valor: 'proprio', texto: 'Próprio da obra' }, { valor: 'basico', texto: 'Básico' }],
         dica: 'Próprio da obra: feito só para esta obra. Básico: controle padrão, usado em todas as obras.',
       },
+      {
+        nome: 'nuvem', rotulo: 'Nuvem do controle (firebaseConfig)', tipo: 'textarea',
+        placeholder: 'Cole aqui o código do console do Firebase:\nconst firebaseConfig = {\n  apiKey: "...",\n  projectId: "...",\n  appId: "..."\n};',
+        dica: 'Opcional. Onde o controle salva as versões desta obra. Em branco: o controle usa a nuvem que já vem no código dele. Console do Firebase > Configurações do projeto > Seus apps.',
+      },
     ],
-    onEnviar: async ({ nome, url, tipo }) => {
+    onEnviar: async ({ nome, url, tipo, nuvem }) => {
+      let configNuvem = null;
+      if (String(nuvem || '').trim()) {
+        const leitura = interpretarConfigFirebase(nuvem);
+        if (!leitura.valido) { formulario.definirErro('nuvem', leitura.erros.join(' ')); return; }
+        configNuvem = Object.fromEntries(CAMPOS_NUVEM.filter((k) => leitura.config[k]).map((k) => [k, leitura.config[k]]));
+      }
       const id = existente ? existente.id : codigoObra(nome);
       const controles = { ...(obra.controles || {}) };
       if (!existente && (controles[id] || CONTROLES_BASICOS[id] || id === 'membros')) {
@@ -1020,6 +1040,7 @@ function abrirControleProprio(obra, existente = null) {
         return;
       }
       controles[id] = { ...(existente ? controles[id] || {} : {}), nome, url, basico: tipo === 'basico', tipoEscolhido: true };
+      if (configNuvem) controles[id].nuvem = configNuvem; else delete controles[id].nuvem;
       modal.fechar();
       await gravarControles(obra, controles, existente ? 'Controle atualizado' : 'Controle cadastrado');
     },
@@ -1032,7 +1053,7 @@ function abrirControleProprio(obra, existente = null) {
         tipo: 'warning', titulo: 'Controle obsoleto',
         mensagem: 'Ele não aparece em "Minhas obras" nem nos aplicativos desta obra. Clique em "Reativar" para ele voltar.',
       }) : null,
-      criarAlerta({ tipo: 'info', mensagem: 'O controle é um aplicativo feito no padrão KZ e publicado no GitHub. Aqui você cadastra o nome, o link e o tipo (próprio da obra ou básico).' }),
+      criarAlerta({ tipo: 'info', mensagem: 'O controle é um aplicativo feito no padrão KZ e publicado no GitHub. Aqui você cadastra o nome, o link, o tipo (próprio da obra ou básico) e, se quiser, a nuvem onde ele salva.' }),
       formulario.elemento,
     ],
     acoes: [
@@ -1194,6 +1215,7 @@ function paginaConfigControles() {
     ehControleRdo(c)
       ? h('span', { class: `kz-cfg-tile__aviso${aprovadoresDefinidos(c) === LADOS_APROVACAO.length ? '' : ' kz-cfg-tile__aviso--falta'}` }, `Aprovadores: ${aprovadoresDefinidos(c)} de ${LADOS_APROVACAO.length}`)
       : h('code', { class: 'kz-cfg-cod' }, c.id),
+    h('code', { class: 'kz-cfg-cod', title: 'Onde o controle salva as versões desta obra' }, resumoNuvem(c)),
     h('div', { class: 'kz-cfg-tile__acoes' }, bAprov(c), bEditar(c), bObsoleto(c), bDesativar(c))), c);
   const secAtivos = h('section', { class: 'kz-cfg-sec' },
     h('h3', { class: 'kz-cfg-sec__tit' }, `Ativos na obra (${ativos.length})`, h('span', { class: 'kz-cfg-sec__dica' }, 'clique no ícone para abrir o controle')),
