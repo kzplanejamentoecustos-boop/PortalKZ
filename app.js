@@ -440,7 +440,7 @@ function registrarRecente(obra, controle) {
  * Versoes da nuvem escolhidas no Portal. O controle recebe no link ?versao=
  *   ultima -> abre a versao salva mais recente (clique direto no botao do controle)
  *   <id>   -> abre a versao escolhida na engrenagem
- *   nova   -> comeca com a base vazia (so o gestor da obra ve essa opcao)
+ *   nova   -> inicia o controle nesta obra (so o gestor da obra ou o gestor geral; pede confirmacao se ja houver versoes)
  * Entra aqui cada controle que ja foi ajustado para ler ?versao=.
  */
 const CONTROLES_COM_VERSAO = new Set(['efetivo']);
@@ -490,15 +490,32 @@ function abrirVersoesControle(obra, c) {
     conteudo: [h('p', { class: 'ctc-text-muted ctc-text-sm' }, `Obra ${obra.sigla || obra.id}. Escolha a versão que o controle vai abrir.`), lista],
     acoes: [
       { texto: 'Fechar', variante: 'ghost' },
-      gestor ? { texto: 'Iniciar base vazia', icone: 'mais', variante: 'outline', onClick: () => abrirControle(obra, c, 'nova') } : null,
+      // So o gestor da obra (ou o gestor geral) inicia um controle novo; com versoes ja salvas, pede confirmacao.
+      gestor ? { texto: 'Iniciar controle nesta obra', icone: 'mais', variante: 'outline', fechar: false, onClick: () => iniciarControle() } : null,
     ].filter(Boolean),
   });
+  let qtdVersoes = null;   // null = ainda lendo a nuvem
+  async function iniciarControle() {
+    if (!ehGestorDaObra(obra)) return false;
+    if (qtdVersoes) {
+      const ok = await confirmar({
+        titulo: `Iniciar um controle novo em ${obra.sigla || obra.id}?`,
+        mensagem: `Esta obra já tem ${qtdVersoes} versão(ões) salva(s) do ${c.nome}. Será criada uma base nova em branco; as versões antigas continuam guardadas, mas o botão do controle passa a abrir a nova (a mais recente).`,
+        textoConfirmar: 'Iniciar mesmo assim', perigo: true,
+      });
+      if (!ok) return false;
+    }
+    abrirControle(obra, c, 'nova');
+    modal.fechar();
+    return false;
+  }
   modal.abrir();
   listarVersoesControle(obra.id, c.id).then((docs) => {
     const versoes = docs.map(versaoDaNuvem).filter((v) => v.valida).sort((x, y) => String(y.data).localeCompare(String(x.data)));
+    qtdVersoes = versoes.length;
     if (!versoes.length) {
       lista.replaceChildren(h('div', { class: 'kz-versoes__vazio' }, criarIcone('info'),
-        gestor ? 'Nenhuma versão salva ainda. Use "Iniciar base vazia" para começar.' : 'Nenhuma versão salva ainda. Peça ao gestor da obra para iniciar o controle.'));
+        gestor ? 'Nenhuma versão salva ainda. Use "Iniciar controle nesta obra" para começar.' : 'Nenhuma versão salva ainda. Peça ao gestor da obra para iniciar o controle.'));
       return;
     }
     lista.replaceChildren(...versoes.map((v, i) => h('button', {
