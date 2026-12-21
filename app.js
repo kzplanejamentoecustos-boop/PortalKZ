@@ -444,7 +444,15 @@ function registrarRecente(obra, controle) {
  * Entra aqui cada controle que ja foi ajustado para ler ?versao=.
  */
 const CONTROLES_COM_VERSAO = new Set(['efetivo']);
-const temVersoes = (c) => CONTROLES_COM_VERSAO.has(c.id);
+// Tambem pelo endereco: na obra o controle pode ter outro codigo (ex.: controle-de-efetivo-r01).
+const ENDERECOS_COM_VERSAO = ['/efetivo/', '/controle-de-efetivo/'];
+const temVersoes = (c) => {
+  const url = String(c.url || '').toLowerCase();
+  const suporta = CONTROLES_COM_VERSAO.has(c.id) || ENDERECOS_COM_VERSAO.some((e) => url.includes(e));
+  // So lista quando as versoes ficam na nuvem do Portal (nuvem de outro projeto: o controle abre como antes).
+  const externa = c.nuvem && c.nuvem.projectId && c.nuvem.projectId !== FIREBASE.projectId;
+  return suporta && !externa;
+};
 
 function abrirControle(obra, controle, versao) {
   registrarRecente(obra, controle);
