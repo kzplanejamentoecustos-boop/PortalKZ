@@ -445,7 +445,7 @@ function registrarRecente(obra, controle) {
  */
 const CONTROLES_COM_VERSAO = new Set(['efetivo']);
 // Tambem pelo endereco: na obra o controle pode ter outro codigo (ex.: controle-de-efetivo-r01).
-const ENDERECOS_COM_VERSAO = ['/efetivo/', '/controle-de-efetivo/', '/controle-de-combustivel/', '/organograma/'];
+const ENDERECOS_COM_VERSAO = ['/efetivo/', '/controle-de-efetivo/', '/controle-de-combustivel/', '/organograma/', '/faturamentodireto/', '/controledemedi-o/'];
 const temVersoes = (c) => {
   const url = String(c.url || '').toLowerCase();
   const suporta = CONTROLES_COM_VERSAO.has(c.id) || ENDERECOS_COM_VERSAO.some((e) => url.includes(e));
