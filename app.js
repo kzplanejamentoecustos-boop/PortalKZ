@@ -37,7 +37,7 @@ import {
   PAPEIS, papelNoControle, codigoObra, criarObra, atualizarObra, atualizarControlesObra,
   listarMembros, salvarMembro, removerMembro, buscarUsuarioPorEmail, listarUsuarios,
   contarDocumentos, migrarColecao, cadastrarPessoa, enviarEmailDeSenha,
-  lerIdentidadePortal, salvarIdentidadePortal,
+  lerIdentidadePortal, salvarIdentidadePortal, listarVersoesControle,
 } from './compartilhado/acesso-kz.js';
 
 
@@ -436,11 +436,79 @@ function registrarRecente(obra, controle) {
   } catch { /* sem armazenamento: so nao lembra */ }
 }
 
-function abrirControle(obra, controle) {
+/*
+ * Versoes da nuvem escolhidas no Portal. O controle recebe no link ?versao=
+ *   ultima -> abre a versao salva mais recente (clique direto no botao do controle)
+ *   <id>   -> abre a versao escolhida na engrenagem
+ *   nova   -> comeca com a base vazia (so o gestor da obra ve essa opcao)
+ * Entra aqui cada controle que ja foi ajustado para ler ?versao=.
+ */
+const CONTROLES_COM_VERSAO = new Set(['efetivo']);
+const temVersoes = (c) => CONTROLES_COM_VERSAO.has(c.id);
+
+function abrirControle(obra, controle, versao) {
   registrarRecente(obra, controle);
   const url = new URL(controle.url);
   url.searchParams.set('obra', obra.id);
+  const qual = versao || (temVersoes(controle) ? 'ultima' : '');
+  if (qual) url.searchParams.set('versao', qual);
   window.open(url.toString(), '_blank', 'noopener');
+}
+
+/** Junta os nomes de campo dos dois formatos (padrao KZ: nome/salvoEm/autor; Efetivo: label/updatedAt/updatedBy). */
+const versaoDaNuvem = (d) => ({
+  id: d.id,
+  nome: d.label || d.nome || d.id,
+  data: d.updatedAt || d.salvoEm || d.createdAt || '',
+  autor: d.updatedBy || d.autor || d.createdBy || '',
+  pessoas: d.people && typeof d.people === 'object' ? Object.keys(d.people).length : null,
+  valida: Boolean(d.people && typeof d.people === 'object') || Boolean(d.salvoEm),
+});
+
+/** Desenho de engrenagem (a biblioteca so tem o icone de ajustes). */
+function iconeEngrenagem() {
+  const s = h('span', { class: 'kz-engrenagem', 'aria-hidden': 'true' });
+  s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
+  return s;
+}
+
+/** Engrenagem do controle: lista as versoes da nuvem da obra para abrir uma delas (ou iniciar vazia). */
+function abrirVersoesControle(obra, c) {
+  const gestor = ehGestorDaObra(obra);
+  const lista = h('div', { class: 'kz-versoes' }, h('div', { class: 'kz-versoes__vazio' }, 'Buscando as versões salvas na nuvem…'));
+  const modal = criarModal({
+    titulo: `${c.nome} — versões na nuvem`,
+    destruirAoFechar: true,
+    conteudo: [h('p', { class: 'ctc-text-muted ctc-text-sm' }, `Obra ${obra.sigla || obra.id}. Escolha a versão que o controle vai abrir.`), lista],
+    acoes: [
+      { texto: 'Fechar', variante: 'ghost' },
+      gestor ? { texto: 'Iniciar base vazia', icone: 'mais', variante: 'outline', onClick: () => abrirControle(obra, c, 'nova') } : null,
+    ].filter(Boolean),
+  });
+  modal.abrir();
+  listarVersoesControle(obra.id, c.id).then((docs) => {
+    const versoes = docs.map(versaoDaNuvem).filter((v) => v.valida).sort((x, y) => String(y.data).localeCompare(String(x.data)));
+    if (!versoes.length) {
+      lista.replaceChildren(h('div', { class: 'kz-versoes__vazio' }, criarIcone('info'),
+        gestor ? 'Nenhuma versão salva ainda. Use "Iniciar base vazia" para começar.' : 'Nenhuma versão salva ainda. Peça ao gestor da obra para iniciar o controle.'));
+      return;
+    }
+    lista.replaceChildren(...versoes.map((v, i) => h('button', {
+      type: 'button', class: `kz-versao${i === 0 ? ' kz-versao--ultima' : ''}`,
+      onClick: () => { abrirControle(obra, c, v.id); modal.fechar(); },
+    },
+    h('span', { class: 'kz-versao__icone' }, criarIcone(i === 0 ? 'check' : 'documento')),
+    h('span', { class: 'kz-versao__textos' },
+      h('span', { class: 'kz-versao__nome' }, v.nome, i === 0 ? h('span', { class: 'kz-versao__selo' }, 'Mais recente') : null),
+      h('span', { class: 'kz-versao__meta' }, [
+        v.data ? `Salva em ${formatarData(v.data, 'data-hora')}` : null,
+        v.autor ? `por ${v.autor}` : null,
+        v.pessoas !== null ? `${v.pessoas} pessoas` : null,
+      ].filter(Boolean).join(' · '))),
+    h('span', { class: 'kz-versao__abrir' }, 'Abrir', criarIcone('chevron-direita')))));
+  }).catch((erro) => {
+    lista.replaceChildren(criarAlerta({ tipo: 'danger', titulo: 'Não foi possível ler a nuvem', mensagem: erro.message }));
+  });
 }
 
 function paginaControles() {
@@ -454,11 +522,17 @@ function paginaControles() {
     const papel = papelNoControle(obra.membro, c.id);
     const chave = chaveApp(c);
     const cor = corApp(c, chave, i);
-    return h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, 'data-nome': c.nome.toLowerCase(), onClick: () => abrirControle(obra, c), title: `Abrir ${c.nome}` },
+    const botao = h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, 'data-nome': c.nome.toLowerCase(), onClick: () => abrirControle(obra, c),
+      title: temVersoes(c) ? `Abrir ${c.nome} na última versão salva` : `Abrir ${c.nome}` },
       c.basico ? null : h('span', { class: 'kz-app__marca' }, 'Da obra'),
       iconeApp(chave, cor),
       h('span', { class: 'kz-app__nome' }, c.nome),
       h('span', { class: 'kz-app__papel' }, PAPEIS[papel] || papel));
+    if (!temVersoes(c)) return botao;
+    // Engrenagem acima do botao: escolher a versao da nuvem (ou iniciar vazia, so gestor).
+    return h('div', { class: 'kz-app-caixa', 'data-nome': c.nome.toLowerCase() }, botao,
+      h('button', { type: 'button', class: 'kz-app__engrenagem', title: `Escolher a versão de ${c.nome}`, 'aria-label': `Escolher a versão de ${c.nome}`,
+        onClick: () => abrirVersoesControle(obra, c) }, iconeEngrenagem()));
   };
   const cartoes = liberados.map(botaoApp);
 

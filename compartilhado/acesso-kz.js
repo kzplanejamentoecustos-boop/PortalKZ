@@ -472,6 +472,12 @@ export const lerIdentidadePortal = () => executar(async ({ db, fs }) => {
 export const salvarIdentidadePortal = ({ titulo, logo }, autor) => executar(({ db, fs }) =>
   fs.setDoc(fs.doc(db, 'config', 'portal'), { titulo, logo: logo || '', atualizadoEm: new Date().toISOString(), atualizadoPor: autor }));
 
+/** Versoes salvas de um controle na nuvem da obra (obras/{obra}/{controle}); quem tem acesso ao controle pode ler. */
+export const listarVersoesControle = (obra, controle) => executar(async ({ db, fs }) => {
+  const r = await fs.getDocs(fs.collection(db, 'obras', obra, controle));
+  return r.docs.map((d) => ({ id: d.id, ...d.data() }));
+});
+
 /** Atualiza campos da obra (gestor geral: tudo; gestor da obra: so "controles"). */
 export const atualizarObra = (codigo, campos, autor) => executar(({ db, fs }) =>
   fs.updateDoc(fs.doc(db, 'obras', codigo), { ...campos, atualizadoEm: new Date().toISOString(), atualizadoPor: autor }));
