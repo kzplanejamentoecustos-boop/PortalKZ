@@ -3,6 +3,9 @@
    Usa so os tokens do design-system.css; nao altera a biblioteca compartilhada.
    ========================================================================== */
 
+/* Texto de apoio um pouco mais escuro: o cinza da biblioteca fica abaixo do contraste minimo no fundo do Portal */
+:root { --ctc-color-text-muted: #56637a; }
+
 /* ---------- Faixa de boas-vindas ---------- */
 .kz-boas-vindas {
   display: flex; align-items: center; gap: 16px;
@@ -68,7 +71,7 @@
 .kz-app__papel { font-size: .75rem; color: var(--ctc-color-text-muted); }
 .kz-app__marca {
   position: absolute; top: 10px; right: 10px;
-  font-size: .65rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  font-size: .7rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
   background: var(--ctc-warning-soft); color: var(--ctc-warning-dark);
   z-index: 2;   /* fica por cima do icone */
 }
@@ -116,6 +119,8 @@
 }
 .kz-busca:focus-within { border-color: var(--ctc-brand-600); box-shadow: 0 0 0 3px var(--ctc-brand-50); }
 .kz-busca__campo { flex: 1; border: none; outline: none; background: transparent; font: inherit; font-size: 1rem; color: var(--ctc-color-text); }
+.kz-busca__nada { margin: 0; padding: 12px 4px; color: var(--ctc-color-text-muted); }
+.kz-busca__nada:empty { display: none; }
 .kz-bloco { display: flex; flex-direction: column; gap: 6px; }
 .kz-bloco__titulo { margin: 0 4px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--ctc-color-text-muted); }
 .kz-apps--recentes { background: var(--ctc-color-surface); border-radius: 18px; padding: 8px; border: 1px solid var(--ctc-color-border); }
@@ -135,7 +140,7 @@
   .kz-barra__item {
     flex: 1; max-width: 140px; display: flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 6px 4px; border: none; background: none; border-radius: 12px;
-    font: inherit; font-size: .7rem; font-weight: 600; color: var(--ctc-color-text-muted); cursor: pointer;
+    font: inherit; font-size: .75rem; font-weight: 600; color: var(--ctc-color-text-muted); cursor: pointer;
   }
   .kz-barra__icone { display: grid; place-items: center; width: 44px; height: 30px; border-radius: 999px; transition: background .15s ease; }
   .kz-barra__icone svg { width: 22px; height: 22px; }
@@ -153,7 +158,7 @@
   .kz-com-barra .ctc-header { padding-top: 0; padding-bottom: 0; gap: 10px; }
   .kz-com-barra .ctc-header__brand-stack { flex-direction: row; align-items: center; gap: 8px; width: auto; }
   .kz-com-barra .ctc-header__logo { width: 44px; height: 40px; flex: none; }
-  .kz-com-barra .ctc-header__menu-toggle { padding: 6px 8px; min-height: 0; }
+  .kz-com-barra .ctc-header__menu-toggle { padding: 6px 8px; width: 44px; height: 44px; }
   .kz-com-barra .ctc-header__menu-toggle .ctc-btn__label,
   .kz-com-barra .ctc-header__menu-toggle span:not(:first-child) { display: none; }
   .kz-com-barra .ctc-header__actions { display: none; }      /* conta e sair ficam na barra de baixo */
@@ -174,9 +179,9 @@
   .kz-apps:not(.kz-apps--obras) .kz-app { padding: 10px 2px; gap: 6px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 58px; height: 58px; border-radius: 16px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone svg { width: 28px; height: 28px; }
-  .kz-apps:not(.kz-apps--obras) .kz-app__nome { font-size: .7rem; line-height: 1.2; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__nome { font-size: .75rem; line-height: 1.2; }
   .kz-apps:not(.kz-apps--obras) .kz-app__papel { display: none; }
-  .kz-apps:not(.kz-apps--obras) .kz-app__marca { top: 2px; right: 2px; font-size: .55rem; padding: 1px 5px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__marca { top: 2px; right: 0; font-size: .7rem; padding: 1px 5px; }
 }
 
 /* ---------- Tablet ---------- */
@@ -198,8 +203,9 @@
 .kz-numero {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-width: 92px; padding: 10px 16px; border-radius: 14px;
-  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18);
-  font-size: .75rem; opacity: .95; text-transform: lowercase;
+  text-align: center;
+  background: rgba(15,23,42,.45); border: 1px solid rgba(255,255,255,.18);
+  font-size: .75rem; text-transform: lowercase;
 }
 .kz-numero strong { font-size: 1.5rem; line-height: 1.1; text-transform: none; }
 .kz-numero--texto strong { font-size: 1rem; padding: 4px 0 2px; }
@@ -233,15 +239,14 @@
   position: relative; display: flex; align-items: flex-end; justify-content: space-between;
   height: 112px; padding: 16px 18px; color: var(--ctc-white);
   background:
-    radial-gradient(circle at 90% 10%, rgba(255,255,255,.25) 0, transparent 40%),
-    radial-gradient(circle at 10% 120%, rgba(255,255,255,.15) 0, transparent 45%),
-    linear-gradient(135deg, var(--kz-cor-clara), var(--kz-cor));
+    radial-gradient(circle at 90% 10%, rgba(255,255,255,.18) 0, transparent 40%),
+    linear-gradient(135deg, var(--kz-cor-clara) -60%, var(--kz-cor) 60%);   /* mais escuro do lado da sigla */
 }
 .kz-obra__sigla { font-size: 2rem; font-weight: 800; letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0,0,0,.2); }
 .kz-obra__etiquetas { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; }
 .kz-obra__etiqueta {
   font-size: .7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
-  background: rgba(255,255,255,.22); color: var(--ctc-white); backdrop-filter: blur(4px);
+  background: rgba(15,23,42,.72); color: var(--ctc-white);
 }
 .kz-obra__etiqueta--ativa { background: var(--ctc-white); color: var(--ctc-success-strong); }
 
@@ -471,6 +476,27 @@
 .kz-engrenagem { display: grid; place-items: center; }
 .kz-app__engrenagem:hover { color: var(--ctc-brand-900, #0f172a); border-color: #94a3b8; transform: rotate(45deg); }
 .kz-app__engrenagem:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.kz-app__versoes { display: none; }
+/* Celular e tablet: sem passar o mouse, a engrenagem diz o que faz e fica embaixo do nome, fora do icone */
+@media (max-width: 1024px) {
+  .kz-app-caixa { flex-direction: column; }
+  .kz-app-caixa > .kz-app { flex: none; }
+  .kz-app__engrenagem {
+    position: static; display: flex; align-items: center; justify-content: center; gap: 4px;
+    width: 100%; height: 36px; border: none; border-radius: 10px; background: none; box-shadow: none;
+    font: inherit; font-size: .75rem; color: var(--ctc-color-text-muted);
+  }
+  .kz-app__engrenagem svg { width: 14px; height: 14px; }
+  .kz-app__engrenagem:hover { transform: none; }
+  .kz-app__versoes { display: inline; }
+}
+/* Celular: campos e botoes faceis de tocar (16px tambem evita o zoom automatico do iPhone) */
+@media (max-width: 600px) {
+  .ctc-landing .ctc-input, .ctc-modal .ctc-input, .ctc-modal .ctc-select { font-size: 16px; height: 44px; }
+  .ctc-landing .ctc-btn, .ctc-modal__footer .ctc-btn, .ctc-modal__body .ctc-cluster .ctc-btn { height: 44px; }
+  .ctc-landing form .ctc-btn--primary { width: 100%; }
+  .ctc-modal__close { width: 44px; height: 44px; }
+}
 .kz-versoes { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; margin-top: 10px; }
 .kz-versoes__vazio { display: flex; align-items: center; gap: 8px; padding: 18px; border-radius: 12px; background: #f8fafc; color: var(--ctc-color-text-muted); }
 .kz-versoes__vazio svg { width: 18px; height: 18px; flex: none; }

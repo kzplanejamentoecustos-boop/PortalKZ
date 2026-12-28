@@ -58,7 +58,7 @@ export function iniciarFirebase(config) {
 }
 
 async function sdk() {
-  if (!pronto) throw new Error('Firebase não iniciado: chame iniciarFirebase(config) antes.');
+  if (!pronto) throw new Error('O sistema ainda não carregou. Recarregue a página e tente de novo.');
   return pronto;
 }
 
@@ -75,14 +75,14 @@ export function traduzirErroAcesso(erro) {
     'auth/email-already-in-use': 'Já existe uma conta com este e-mail. Use "Entrar" ou "Esqueci a senha".',
     'auth/weak-password': 'Senha fraca: use pelo menos 8 caracteres.',
     'auth/admin-restricted-operation': 'O cadastro de novas contas está desativado. Peça ao gestor para criar o seu acesso.',
-    'auth/operation-not-allowed': 'Login por e-mail e senha não está ativado no Firebase.',
+    'auth/operation-not-allowed': 'O login está desligado no sistema. Fale com o gestor geral.',
     'auth/requires-recent-login': 'Por segurança, saia e entre de novo antes de trocar a senha.',
     'permission-denied': 'Você não tem permissão para esta ação.',
-    unavailable: 'O Firebase não respondeu. Verifique a internet.',
+    unavailable: 'A nuvem não respondeu. Confira a internet.',
   };
   if (mapa[codigo]) return mapa[codigo];
   if (/permission/i.test(codigo)) return mapa['permission-denied'];
-  if (/importing|dynamically imported module|Failed to load module/i.test(codigo)) return 'Não foi possível carregar o Firebase. Verifique a internet ou se o acesso a gstatic.com está liberado.';
+  if (/importing|dynamically imported module|Failed to load module/i.test(codigo)) return 'Não foi possível carregar o sistema. Confira a internet. Se a rede da empresa bloquear, fale com o suporte.';
   return codigo;
 }
 

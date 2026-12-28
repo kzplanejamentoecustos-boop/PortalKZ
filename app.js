@@ -29,7 +29,7 @@ import {
   criarTabela, criarFormulario, criarModal, fecharModais, confirmar, solicitarValor, criarBotao, comCarregamento, toast, notificar,
 } from './compartilhado/componentes.js';
 
-import { formatarData, ordenar, lerImagemComoDataURL, interpretarConfigFirebase } from './compartilhado/funcionalidades.js';
+import { formatarData, ordenar, normalizarTexto, lerImagemComoDataURL, interpretarConfigFirebase } from './compartilhado/funcionalidades.js';
 
 import {
   iniciarFirebase, observarLogin, sair, carregarPerfil, garantirCadastro,
@@ -78,7 +78,6 @@ function aplicarMarca(dados) {
   // Portal ja aberto com o titulo/logo antigo (guardado no aparelho): monta de novo com o novo
   if (app && anterior !== JSON.stringify(MARCA)) montarPortal(app.paginaAtual());
 }
-const RODAPE = 'KZ App Standard v1.7 — acesso controlado pelo Firebase (login e regras por obra).';
 const ENDERECO = 'https://kzplanejamentoecustos-boop.github.io/';
 const PORTAL_URL = `${ENDERECO}PortalKZ/`;
 
@@ -109,7 +108,7 @@ const MIGRACOES = [
 ];
 
 /** Controles basicos que ja gravam os dados separados por obra (obras/{obra}/{controle}). Inclua aqui ao adaptar um. */
-const CONTROLES_POR_OBRA = new Set(['efetivo', 'faturamento', 'rdo', 'combustivel']);
+const CONTROLES_POR_OBRA = new Set(['efetivo', 'faturamento', 'rdo', 'combustivel', 'custos', 'medicao', 'organograma']);
 
 const VARIANTE_PAPEL ={ admin: 'solid', editor: 'info', leitor: 'neutral' };
 const CHAVE_OBRA = 'kz-portal-obra';
@@ -129,8 +128,7 @@ let telaAguardando = null;
 const telaLogin = criarTelaLogin({
   logo: MARCA.logo,
   titulo: MARCA.titulo,
-  subtitulo: 'Acesso às obras e controles',
-  rodape: RODAPE,
+  subtitulo: 'Acesso às obras e aplicativos',
   permitirCriarConta: false,
 });
 
@@ -337,7 +335,7 @@ function badgePapel(papel) {
 
 /** Resumo legivel das permissoes de um membro. */
 function resumoAcesso(membro, obra) {
-  if (membro.gestor) return 'Gestor da obra (todos os controles)';
+  if (membro.gestor) return 'Gestor da obra (todos os aplicativos)';
   const papeis = membro.papeis || {};
   const partes = [];
   if (papeis['*']) partes.push(`Todos: ${PAPEIS[papeis['*']]}`);
@@ -346,7 +344,7 @@ function resumoAcesso(membro, obra) {
     if (p === 'nenhum') partes.push(`${c.nome}: sem acesso`);
     else if (p) partes.push(`${c.nome}: ${PAPEIS[p]}`);
   });
-  return partes.join(' · ') || 'Sem acesso a controles';
+  return partes.join(' · ') || 'Sem acesso a aplicativos';
 }
 
 /** Painel que mostra "Carregando..." e depois o conteudo de uma funcao assincrona. */
@@ -456,6 +454,9 @@ function faixaBoasVindas(titulo, texto, acao) {
     acao ? h('div', { class: 'kz-boas-vindas__acao' }, acao) : null);
 }
 
+/** plural(2, 'versão salva', 'versões salvas') -> '2 versões salvas' */
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
 function primeiroNome() {
   return String(perfil.nome || '').split(/[\s.@]/)[0].replace(/^./, (l) => l.toUpperCase());
 }
@@ -476,23 +477,27 @@ function cartaoObra(obra, i) {
   const encerrada = obra.situacao === 'encerrada';
   const mostrar = liberados.slice(0, 6);
   const resto = liberados.length - mostrar.length;
-  const selecionada = obraAtual && obraAtual.id === obra.id;
+  // So depois de abrir de verdade, e se houver mais de uma obra para diferenciar.
+  const ultimaAberta = perfil.obras.length > 1 && lerObraSalva() === obra.id;
+  const soConsulta = liberados.length > 0 && liberados.every((c) => papelNoControle(obra.membro, c.id) === 'leitor');
+  const papel = perfil.gestorGeral ? 'Acesso de gestor geral'
+    : ehGestorDaObra(obra) ? 'Você é gestor desta obra'
+      : soConsulta ? 'Você só consulta nesta obra' : 'Você faz parte desta obra';
 
   return h('button', { type: 'button', class: `kz-obra kz-cor-${[7, 2, 4, 1, 3][i % 5]}`, onClick: () => selecionarObra(obra), title: `Entrar em ${obra.nome}` },
     h('span', { class: 'kz-obra__capa' },
       h('span', { class: 'kz-obra__sigla' }, obra.sigla || obra.id),
       h('span', { class: 'kz-obra__etiquetas' },
-        selecionada ? h('span', { class: 'kz-obra__etiqueta' }, 'Última aberta') : null,
+        ultimaAberta ? h('span', { class: 'kz-obra__etiqueta' }, 'Última aberta') : null,
         h('span', { class: `kz-obra__etiqueta ${encerrada ? '' : 'kz-obra__etiqueta--ativa'}` }, encerrada ? 'Encerrada' : '● Ativa'))),
     h('span', { class: 'kz-obra__corpo' },
       h('span', { class: 'kz-obra__nome' }, obra.nome),
-      h('span', { class: 'kz-obra__info' },
-        ehGestorDaObra(obra) ? 'Você é gestor desta obra' : 'Você faz parte desta obra'),
+      h('span', { class: 'kz-obra__info' }, papel),
       h('span', { class: 'kz-obra__mini' },
         ...mostrar.map((c, j) => { const k = chaveApp(c); return iconeApp(k, corApp(c, k, j)); }),
         resto > 0 ? h('span', { class: 'kz-obra__mais' }, `+${resto}`) : null),
       h('span', { class: 'kz-obra__rodape' },
-        h('span', {}, `${liberados.length} aplicativo${liberados.length === 1 ? '' : 's'}`),
+        h('span', {}, plural(liberados.length, 'aplicativo', 'aplicativos')),
         h('span', { class: 'kz-obra__entrar' }, 'Entrar →'))));
 }
 
@@ -542,8 +547,8 @@ function paginaInicio() {
     obras.length || !perfil.gestorGeral ? null : criarAlerta({
       tipo: 'info',
       titulo: 'Nenhuma obra cadastrada',
-      mensagem: 'Crie a primeira obra em Gestão geral > Obras.',
-      acoes: perfil.gestorGeral ? [{ texto: 'Ir para Obras', onClick: () => app.navegar('obras') }] : [],
+      mensagem: 'Crie a primeira obra em Gestão geral > Cadastro de obras.',
+      acoes: perfil.gestorGeral ? [{ texto: 'Ir para o cadastro de obras', onClick: () => app.navegar('obras') }] : [],
     }),
     titulo,
     listaObras,
@@ -589,8 +594,11 @@ const temVersoes = (c) => {
   return suporta && !externa;
 };
 
+let aoAbrirControle = null;   // a pagina aberta atualiza os "Usados recentemente"
+
 function abrirControle(obra, controle, versao) {
   registrarRecente(obra, controle);
+  if (aoAbrirControle) aoAbrirControle();
   const url = new URL(controle.url);
   url.searchParams.set('obra', obra.id);
   const qual = versao || (temVersoes(controle) ? 'ultima' : '');
@@ -622,11 +630,11 @@ function abrirVersoesControle(obra, c) {
   const modal = criarModal({
     titulo: `${c.nome} — versões na nuvem`,
     destruirAoFechar: true,
-    conteudo: [h('p', { class: 'ctc-text-muted ctc-text-sm' }, `Obra ${obra.sigla || obra.id}. Escolha a versão que o controle vai abrir.`), lista],
+    conteudo: [h('p', { class: 'ctc-text-muted ctc-text-sm' }, `Obra ${obra.sigla || obra.id}. Escolha a versão que o aplicativo vai abrir.`), lista],
     acoes: [
       { texto: 'Fechar', variante: 'ghost' },
       // So o gestor da obra (ou o gestor geral) inicia um controle novo; com versoes ja salvas, pede confirmacao.
-      gestor ? { texto: 'Iniciar controle nesta obra', icone: 'mais', variante: 'outline', fechar: false, onClick: () => iniciarControle() } : null,
+      gestor ? { texto: 'Iniciar aplicativo nesta obra', icone: 'mais', variante: 'outline', fechar: false, onClick: () => iniciarControle() } : null,
     ].filter(Boolean),
   });
   let qtdVersoes = null;   // null = ainda lendo a nuvem, ou a leitura falhou
@@ -639,8 +647,8 @@ function abrirVersoesControle(obra, c) {
     }
     if (qtdVersoes) {
       const ok = await confirmar({
-        titulo: `Iniciar um controle novo em ${obra.sigla || obra.id}?`,
-        mensagem: `Esta obra já tem ${qtdVersoes} versão(ões) salva(s) do ${c.nome}. Será criada uma base nova em branco; as versões antigas continuam guardadas, mas o botão do controle passa a abrir a nova (a mais recente).`,
+        titulo: `Iniciar o ${c.nome} do zero em ${obra.sigla || obra.id}?`,
+        mensagem: `Esta obra já tem ${plural(qtdVersoes, 'versão salva', 'versões salvas')} do ${c.nome}. Será criada uma base nova em branco; as versões antigas continuam guardadas, mas o botão do aplicativo passa a abrir a nova (a mais recente).`,
         textoConfirmar: 'Iniciar mesmo assim', perigo: true,
       });
       if (!ok) return false;
@@ -655,7 +663,7 @@ function abrirVersoesControle(obra, c) {
     qtdVersoes = versoes.length;
     if (!versoes.length) {
       lista.replaceChildren(h('div', { class: 'kz-versoes__vazio' }, criarIcone('info'),
-        gestor ? 'Nenhuma versão salva ainda. Use "Iniciar controle nesta obra" para começar.' : 'Nenhuma versão salva ainda. Peça ao gestor da obra para iniciar o controle.'));
+        gestor ? 'Nenhuma versão salva ainda. Use "Iniciar aplicativo nesta obra" para começar.' : 'Nenhuma versão salva ainda. Peça ao gestor da obra para iniciar o aplicativo.'));
       return;
     }
     lista.replaceChildren(...versoes.map((v, i) => h('button', {
@@ -687,54 +695,69 @@ function paginaControles() {
     const papel = papelNoControle(obra.membro, c.id);
     const chave = chaveApp(c);
     const cor = corApp(c, chave, i);
-    const botao = h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, 'data-nome': c.nome.toLowerCase(), onClick: () => abrirControle(obra, c),
+    const botao = h('button', { type: 'button', class: `kz-app kz-cor-${cor}`, onClick: () => abrirControle(obra, c),
       title: temVersoes(c) ? `Abrir ${c.nome} na última versão salva` : `Abrir ${c.nome}` },
       c.basico ? null : h('span', { class: 'kz-app__marca' }, 'Da obra'),
       iconeApp(chave, cor),
       h('span', { class: 'kz-app__nome' }, c.nome),
       h('span', { class: 'kz-app__papel' }, PAPEIS[papel] || papel));
     if (!temVersoes(c)) return botao;
-    // Engrenagem acima do botao: escolher a versao da nuvem (ou iniciar vazia, so gestor).
-    return h('div', { class: 'kz-app-caixa', 'data-nome': c.nome.toLowerCase() }, botao,
+    // Engrenagem (no celular e no tablet, a palavra "Versões" embaixo do nome): escolher a versao da nuvem (ou iniciar vazia, so gestor).
+    return h('div', { class: 'kz-app-caixa' }, botao,
       h('button', { type: 'button', class: 'kz-app__engrenagem', title: `Escolher a versão de ${c.nome}`, 'aria-label': `Escolher a versão de ${c.nome}`,
-        onClick: () => abrirVersoesControle(obra, c) }, iconeEngrenagem()));
+        onClick: () => abrirVersoesControle(obra, c) }, iconeEngrenagem(), h('span', { class: 'kz-app__versoes' }, 'Versões')));
   };
   const cartoes = liberados.map(botaoApp);
 
   // Usados recentemente neste aparelho (so desta obra e so os que a pessoa ainda pode abrir).
-  const recentes = lerRecentes().filter((r) => r.obra === obra.id)
-    .map((r) => liberados.find((c) => c.id === r.id)).filter(Boolean).slice(0, 4);
+  // Com poucos aplicativos nao aparece: so repetiria a lista de baixo.
+  const temMuitos = liberados.length > 4;
+  const blocoRecentes = h('section', { class: 'kz-bloco' });
+  let buscando = false;
+  const desenharRecentes = () => {
+    const recentes = temMuitos ? lerRecentes().filter((r) => r.obra === obra.id)
+      .map((r) => liberados.find((c) => c.id === r.id)).filter(Boolean).slice(0, 4) : [];
+    const tinhaFoco = blocoRecentes.contains(document.activeElement);
+    blocoRecentes.replaceChildren(...(recentes.length ? [
+      h('h2', { class: 'kz-bloco__titulo' }, 'Usados recentemente'),
+      h('div', { class: 'kz-apps kz-apps--recentes' }, recentes.map((c) => botaoApp(c, liberados.indexOf(c)))),
+    ] : []));
+    blocoRecentes.hidden = buscando || !recentes.length;
+    if (tinhaFoco) { const b = blocoRecentes.querySelector('.kz-app'); if (b) b.focus({ preventScroll: true }); }
+  };
+  desenharRecentes();
+  aoAbrirControle = desenharRecentes;
 
-  // Busca: filtra os icones pelo nome enquanto digita.
+  // Busca: filtra os icones pelo nome enquanto digita (sem diferenciar acento, maiuscula e ordem das palavras).
+  const nadaAchado = h('p', { class: 'kz-busca__nada', role: 'status' });
   const busca = h('input', {
     type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar aplicativo', 'aria-label': 'Buscar aplicativo',
     onInput: (e) => {
-      const termo = e.target.value.trim().toLowerCase();
-      cartoes.forEach((b) => { b.hidden = Boolean(termo) && !b.dataset.nome.includes(termo); });
-      if (blocoRecentes) blocoRecentes.hidden = Boolean(termo);
+      const digitado = e.target.value.trim();
+      const palavras = normalizarTexto(digitado).split(/\s+/).filter(Boolean);
+      buscando = palavras.length > 0;
+      cartoes.forEach((b, i) => { b.hidden = !palavras.every((p) => normalizarTexto(liberados[i].nome).includes(p)); });
+      nadaAchado.textContent = cartoes.every((b) => b.hidden) ? `Nenhum aplicativo com "${digitado}". Confira o nome ou apague a busca.` : '';
+      blocoRecentes.hidden = buscando || !blocoRecentes.childElementCount;
     },
   });
-  const blocoRecentes = recentes.length ? h('section', { class: 'kz-bloco' },
-    h('h2', { class: 'kz-bloco__titulo' }, 'Usados recentemente'),
-    h('div', { class: 'kz-apps kz-apps--recentes' }, recentes.map((c) => botaoApp(c, liberados.indexOf(c))))) : null;
 
   return [
     faixaBoasVindas(obra.nome, liberados.length ? 'Toque em um aplicativo para abrir.' : 'Nenhum aplicativo liberado para você nesta obra.'),
-    liberados.length > 4 ? h('div', { class: 'kz-busca' }, criarIcone('busca'), busca) : null,
+    temMuitos ? h('div', { class: 'kz-busca' }, criarIcone('busca'), busca) : null,
     blocoRecentes,
-    // So o gestor ve, e so enquanto houver controle basico ainda no modelo antigo (lista os nomes).
-    antigos.length && souGestor() ? criarAlerta({
-      tipo: 'info',
-      titulo: `${antigos.length} controle(s) ainda no modelo antigo`,
-      mensagem: `${antigos.map((c) => c.nome).join(', ')}. Eles ainda não separam os dados por obra; os demais já separam.`,
-      fechavel: true,
-    }) : null,
     criarPainel({
       titulo: 'Meus aplicativos', icone: 'painel', tag: obra.sigla,
       conteudo: liberados.length
-        ? h('div', { class: 'kz-apps' }, cartoes)
-        : h('p', { class: 'ctc-text-muted' }, 'Nenhum controle liberado para você nesta obra. Fale com o gestor da obra.'),
+        ? [nadaAchado, h('div', { class: 'kz-apps' }, cartoes)]
+        : h('p', { class: 'ctc-text-muted' }, 'Nenhum aplicativo liberado para você nesta obra. Fale com o gestor da obra.'),
     }).elemento,
+    // So o gestor ve, e so enquanto houver controle basico que ainda nao separa os dados por obra.
+    antigos.length && ehGestorDaObra(obra) ? criarAlerta({
+      tipo: 'warning',
+      titulo: 'Confira a obra antes de salvar',
+      mensagem: `${antigos.length === 1 ? 'Este aplicativo ainda usa' : 'Estes aplicativos ainda usam'} os mesmos dados em todas as obras: ${antigos.map((c) => c.nome).join(', ')}.`,
+    }) : null,
   ];
 }
 
@@ -784,10 +807,10 @@ function abrirEditorMembro(obra, membro, aoSalvar, senhaProvisoria = '', avisarJ
   const campos = [
     perfil.gestorGeral ? {
       nome: 'gestor', tipo: 'checkbox', larguraTotal: true, valor: Boolean(membro.gestor),
-      rotulo: 'Gestor desta obra (libera pessoas e controles da obra; acessa todos os controles)',
+      rotulo: 'Gestor desta obra (libera pessoas e aplicativos da obra; acessa todos os aplicativos)',
     } : null,
     {
-      nome: 'padrao', rotulo: 'Padrão para todos os controles da obra', tipo: 'select', larguraTotal: true,
+      nome: 'padrao', rotulo: 'Padrão para todos os aplicativos da obra', tipo: 'select', larguraTotal: true,
       opcoes: opcoesPadrao, valor: papeis['*'] || '',
       dica: 'Leitor: só vê · Editor: vê e salva · Admin: vê, salva e exclui',
     },
@@ -900,11 +923,11 @@ function abrirLinksAcesso(obra, membro, senhaProvisoria = '') {
     tamanho: 'lg',
     destruirAoFechar: true,
     conteudo: liberados.length ? [
-      criarAlerta({ tipo: 'info', mensagem: 'Envie para a pessoa só estes links (por e-mail ou WhatsApp). Ela entra direto no controle, com o login dela, sem ver este painel.' }),
+      criarAlerta({ tipo: 'info', mensagem: 'Envie para a pessoa só estes links (por e-mail ou WhatsApp). Ela entra direto no aplicativo, com o login dela, sem ver este painel.' }),
       criarTabela({
         dados: liberados, altura: 'auto', compacta: true,
         colunas: [
-          { campo: 'nome', titulo: 'Controle' },
+          { campo: 'nome', titulo: 'Aplicativo' },
           { campo: 'papel', titulo: 'Perfil', render: (v) => badgePapel(v) },
           { campo: 'url', titulo: 'Link', ordenavel: false, classe: 'ctc-mono', formatar: (_, c) => linkControle(obra, c) },
           {
@@ -915,7 +938,7 @@ function abrirLinksAcesso(obra, membro, senhaProvisoria = '') {
       }).elemento,
       h('p', { class: 'ctc-text-sm ctc-text-muted' }, 'Mensagem pronta (com todos os links e o login):'),
       h('pre', { class: 'ctc-mono ctc-text-sm' }, mensagem),
-    ] : [criarAlerta({ tipo: 'warning', mensagem: 'Esta pessoa ainda não tem nenhum controle liberado nesta obra.' })],
+    ] : [criarAlerta({ tipo: 'warning', mensagem: 'Esta pessoa ainda não tem nenhum aplicativo liberado nesta obra.' })],
     acoes: [
       { texto: 'Fechar', variante: 'outline' },
       liberados.length ? { texto: 'Copiar mensagem', icone: 'documento', variante: 'primary', fechar: false, onClick: () => copiar(mensagem, 'Mensagem copiada') } : null,
@@ -967,7 +990,7 @@ function abrirCadastroPessoa(obra, aoSalvar, emailInicial = '') {
       },
       {
         nome: 'senha', rotulo: 'Senha provisória (se escolheu essa opção)', tipo: 'senha',
-        dica: 'Mínimo 8 caracteres. Ela pode trocar depois em "Esqueci a senha" na tela de login do controle.',
+        dica: 'Mínimo 8 caracteres. Ela pode trocar depois em "Esqueci a senha" na tela de login do aplicativo.',
         regras: { validar: (v, valores) => (valores.modo !== 'provisoria' || String(v || '').length >= 8 ? true : 'Informe ao menos 8 caracteres.') },
         atributos: { autocomplete: 'new-password' },
       },
@@ -998,7 +1021,7 @@ function abrirCadastroPessoa(obra, aoSalvar, emailInicial = '') {
           notificar({
             tipo: 'success', duracao: 0,
             titulo: `Conta criada: ${pessoa.nome}`,
-            mensagem: `Enviamos para ${pessoa.email} um e-mail para criar a senha (veja também o spam). Em seguida, defina o acesso e envie os links dos controles.`,
+            mensagem: `Enviamos para ${pessoa.email} um e-mail para criar a senha (veja também o spam). Em seguida, defina o acesso e envie os links dos aplicativos.`,
           });
         } catch (erro) {
           toast.aviso('Conta criada, mas o e-mail não foi enviado', `${erro.message} Use "Esqueci a senha" no login ou defina uma senha provisória.`);
@@ -1014,7 +1037,7 @@ function abrirCadastroPessoa(obra, aoSalvar, emailInicial = '') {
     titulo: `Cadastrar pessoa nova — ${obra.sigla}`,
     destruirAoFechar: true,
     conteudo: [
-      criarAlerta({ tipo: 'info', mensagem: 'A conta é criada agora; em seguida você define o acesso nesta obra e recebe os links diretos dos controles para enviar à pessoa. Ela não precisa acessar este painel. Você continua logado com a sua conta.' }),
+      criarAlerta({ tipo: 'info', mensagem: 'A conta é criada agora; em seguida você define o acesso nesta obra e recebe os links diretos dos aplicativos para enviar à pessoa. Ela não precisa acessar este painel. Você continua logado com a sua conta.' }),
       formulario.elemento,
     ],
     acoes: [
@@ -1051,10 +1074,10 @@ async function adicionarPessoa(obra, aoSalvar, emailInicial = '') {
 
 /** Acessos de um membro: controle + papel (gestor = todos os controles). */
 function acessosDoMembro(membro, obra) {
-  if (membro.gestor) return [{ todos: true, nome: 'Todos os controles', papel: 'gestor' }];
+  if (membro.gestor) return [{ todos: true, nome: 'Todos os aplicativos', papel: 'gestor' }];
   const papeis = membro.papeis || {};
   const itens = [];
-  if (papeis['*']) itens.push({ todos: true, nome: 'Todos os controles', papel: papeis['*'] });
+  if (papeis['*']) itens.push({ todos: true, nome: 'Todos os aplicativos', papel: papeis['*'] });
   listaControles(obra).forEach((c) => { if (papeis[c.id]) itens.push({ controle: c, nome: c.nome, papel: papeis[c.id] }); });
   return itens;
 }
@@ -1085,7 +1108,7 @@ function acoesMembro(obra, linha, atualizar) {
     criarBotao({
       icone: 'lixeira', variante: 'ghost', tamanho: 'sm', titulo: `Remover ${linha.nome} da obra`, desabilitado: !podeMexer || linha.uid === perfil.uid,
       onClick: async () => {
-        const ok = await confirmar({ titulo: `Remover ${linha.nome}?`, mensagem: `A pessoa perde o acesso a todos os controles da ${obra.sigla}. Os dados não são apagados.`, textoConfirmar: 'Remover', perigo: true });
+        const ok = await confirmar({ titulo: `Remover ${linha.nome}?`, mensagem: `A pessoa perde o acesso a todos os aplicativos da ${obra.sigla}. Os dados não são apagados.`, textoConfirmar: 'Remover', perigo: true });
         if (!ok) return;
         try { await removerMembro(obra.id, linha.uid); toast.sucesso('Acesso removido', linha.nome); atualizar(); }
         catch (erro) { toast.erro('Não removido', erro.message); }
@@ -1164,7 +1187,7 @@ function paginaEquipe() {
       onMudar: (v) => { grupo = v; aplicar(); },
     });
     const busca = h('label', { class: 'kz-busca kz-equipe__busca' }, criarIcone('busca'),
-      h('input', { type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar por nome, e-mail ou controle', 'aria-label': 'Buscar na equipe', onInput: (e) => { termo = e.target.value.trim(); aplicar(); } }));
+      h('input', { type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar por nome, e-mail ou aplicativo', 'aria-label': 'Buscar na equipe', onInput: (e) => { termo = e.target.value.trim(); aplicar(); } }));
     const legenda = h('div', { class: 'kz-legenda' }, h('span', { class: 'kz-legenda__titulo' }, 'Papéis:'),
       ['gestor', 'admin', 'editor', 'leitor', 'nenhum'].map((p) => h('span', { class: `kz-legenda__item kz-papel--${p}` }, h('b', { class: 'kz-letra' }, LETRA_PAPEL[p]), ROTULO_ACESSO[p])));
 
@@ -1180,7 +1203,7 @@ function paginaEquipe() {
       tipo: 'info',
       mensagem: perfil.gestorGeral
         ? 'Como gestor geral, você também pode nomear o gestor desta obra (caixa "Gestor desta obra" ao editar).'
-        : 'Você libera pessoas e controles somente nesta obra. Gestores da obra são nomeados pelos gestores gerais.',
+        : 'Você libera pessoas e aplicativos somente nesta obra. Gestores da obra são nomeados pelos gestores gerais.',
     }),
     painel.elemento,
   ];
@@ -1211,7 +1234,7 @@ async function gravarControles(obra, controles, mensagem) {
 
 function abrirAtivarBasicos(obra) {
   const faltando = Object.entries(CONTROLES_BASICOS).filter(([id]) => !(obra.controles || {})[id]);
-  if (!faltando.length) { toast.info('Todos os controles básicos já estão ativos'); return; }
+  if (!faltando.length) { toast.info('Todos os aplicativos básicos já estão ativos'); return; }
   const formulario = criarFormulario({
     colunas: 2,
     semBotoes: true,
@@ -1220,11 +1243,11 @@ function abrirAtivarBasicos(obra) {
       const controles = { ...(obra.controles || {}) };
       faltando.forEach(([id, c]) => { if (v[id]) controles[id] = { ...c, basico: true }; });
       modal.fechar();
-      await gravarControles(obra, controles, 'Controles ativados');
+      await gravarControles(obra, controles, 'Aplicativos ativados');
     },
   });
   const modal = criarModal({
-    titulo: 'Ativar controles básicos',
+    titulo: 'Ativar aplicativos básicos',
     destruirAoFechar: true,
     conteudo: formulario.elemento,
     acoes: [
@@ -1252,17 +1275,17 @@ function abrirControleProprio(obra, existente = null) {
       ? { nome: existente.nome, url: existente.url, tipo: existente.basico ? 'basico' : 'proprio', nuvem: textoNuvem(existente.nuvem) }
       : { tipo: 'proprio' },
     campos: [
-      { nome: 'nome', rotulo: 'Nome do controle', obrigatorio: true, regras: { minCaracteres: 3, maxCaracteres: 60 } },
+      { nome: 'nome', rotulo: 'Nome do aplicativo', obrigatorio: true, regras: { minCaracteres: 3, maxCaracteres: 60 } },
       { nome: 'url', rotulo: 'Link do aplicativo', obrigatorio: true, placeholder: 'https://kzplanejamentoecustos-boop.github.io/...', regras: { validar: validarLink } },
       {
         nome: 'tipo', rotulo: 'Tipo', tipo: 'select', obrigatorio: true,
         opcoes: [{ valor: 'proprio', texto: 'Próprio da obra' }, { valor: 'basico', texto: 'Básico' }],
-        dica: 'Próprio da obra: feito só para esta obra. Básico: controle padrão, usado em todas as obras.',
+        dica: 'Próprio da obra: feito só para esta obra. Básico: aplicativo padrão, usado em todas as obras.',
       },
       {
-        nome: 'nuvem', rotulo: 'Nuvem do controle (firebaseConfig)', tipo: 'textarea',
+        nome: 'nuvem', rotulo: 'Nuvem do aplicativo (firebaseConfig)', tipo: 'textarea',
         placeholder: 'Cole aqui o código do console do Firebase:\nconst firebaseConfig = {\n  apiKey: "...",\n  projectId: "...",\n  appId: "..."\n};',
-        dica: 'Opcional. Onde o controle salva as versões desta obra. Em branco: o controle usa a nuvem que já vem no código dele. Console do Firebase > Configurações do projeto > Seus apps.',
+        dica: 'Opcional. Onde o aplicativo salva as versões desta obra. Em branco: o aplicativo usa a nuvem que já vem no código dele. Console do Firebase > Configurações do projeto > Seus apps.',
       },
     ],
     onEnviar: async ({ nome, url, tipo, nuvem }) => {
@@ -1275,24 +1298,24 @@ function abrirControleProprio(obra, existente = null) {
       const id = existente ? existente.id : codigoObra(nome);
       const controles = { ...(obra.controles || {}) };
       if (!existente && (controles[id] || CONTROLES_BASICOS[id] || id === 'membros')) {
-        formulario.definirErro('nome', 'Já existe um controle com esse nome nesta obra.');
+        formulario.definirErro('nome', 'Já existe um aplicativo com esse nome nesta obra.');
         return;
       }
       controles[id] = { ...(existente ? controles[id] || {} : {}), nome, url, basico: tipo === 'basico', tipoEscolhido: true };
       if (configNuvem) controles[id].nuvem = configNuvem; else delete controles[id].nuvem;
       modal.fechar();
-      await gravarControles(obra, controles, existente ? 'Controle atualizado' : 'Controle cadastrado');
+      await gravarControles(obra, controles, existente ? 'Aplicativo atualizado' : 'Aplicativo cadastrado');
     },
   });
   const modal = criarModal({
-    titulo: existente ? `Editar ${existente.nome}` : 'Cadastrar controle da obra',
+    titulo: existente ? `Editar ${existente.nome}` : 'Cadastrar aplicativo da obra',
     destruirAoFechar: true,
     conteudo: [
       existente && existente.obsoleto ? criarAlerta({
-        tipo: 'warning', titulo: 'Controle obsoleto',
+        tipo: 'warning', titulo: 'Aplicativo obsoleto',
         mensagem: 'Ele não aparece em "Minhas obras" nem nos aplicativos desta obra. Clique em "Reativar" para ele voltar.',
       }) : null,
-      criarAlerta({ tipo: 'info', mensagem: 'O controle é um aplicativo feito no padrão KZ e publicado no GitHub. Aqui você cadastra o nome, o link, o tipo (próprio da obra ou básico) e, se quiser, a nuvem onde ele salva.' }),
+      criarAlerta({ tipo: 'info', mensagem: 'O aplicativo é feito no padrão KZ e publicado no GitHub. Aqui você cadastra o nome, o link, o tipo (próprio da obra ou básico) e, se quiser, a nuvem onde ele salva.' }),
       formulario.elemento,
     ],
     acoes: [
@@ -1321,7 +1344,7 @@ async function marcarObsoleto(obra, controle, obsoleto, modal) {
   if (obsoleto) atual.obsoleto = true; else delete atual.obsoleto;
   controles[controle.id] = atual;
   modal.fechar();
-  await gravarControles(obra, controles, obsoleto ? 'Controle marcado como obsoleto' : 'Controle reativado');
+  await gravarControles(obra, controles, obsoleto ? 'Aplicativo marcado como obsoleto' : 'Aplicativo reativado');
 }
 
 /** O controle e o RDO quando o link aponta para .../rdo/ (mesma regra usada pelo app RDO). */
@@ -1402,11 +1425,11 @@ function paginaConfigControles() {
   const semModal = { fechar() {} };
 
   const desativar = async (c) => {
-    const ok = await confirmar({ titulo: `Desativar ${c.nome}?`, mensagem: 'O controle some do portal desta obra. Os dados gravados não são apagados e voltam se você ativar de novo.', textoConfirmar: 'Desativar', perigo: true });
+    const ok = await confirmar({ titulo: `Desativar ${c.nome}?`, mensagem: 'O aplicativo some do portal desta obra. Os dados gravados não são apagados e voltam se você ativar de novo.', textoConfirmar: 'Desativar', perigo: true });
     if (!ok) return;
     const controles = { ...(obra.controles || {}) };
     delete controles[c.id];
-    await gravarControles(obra, controles, 'Controle desativado');
+    await gravarControles(obra, controles, 'Aplicativo desativado');
   };
   const bAprov = (c) => (ehControleRdo(c) ? criarBotao({ texto: 'Aprovadores', icone: 'usuario', variante: 'outline', tamanho: 'sm', titulo: 'Definir quem aprova o RDO', onClick: () => abrirAprovadoresRdo(obra, c) }) : null);
   const bEditar = (c) => criarBotao({ icone: 'editar', variante: 'ghost', tamanho: 'sm', titulo: `Editar ${c.nome}`, onClick: () => abrirControleProprio(obra, c) });
@@ -1420,7 +1443,7 @@ function paginaConfigControles() {
   let grupo = ''; let termo = '';
   const itens = []; const secoes = [];
   const registra = (el, c) => { el.dataset.ctl = c.id; itens.push({ el, c }); return el; };
-  const nada = h('div', { class: 'kz-cfg-nada' }, criarIcone('busca'), h('b', {}, 'Nenhum controle encontrado'), h('span', {}, 'Mude o filtro ou a busca.'));
+  const nada = h('div', { class: 'kz-cfg-nada' }, criarIcone('busca'), h('b', {}, 'Nenhum aplicativo encontrado'), h('span', {}, 'Mude o filtro ou a busca.'));
   nada.hidden = true;
   const aplicar = () => {
     const t = termo.toLowerCase();
@@ -1429,7 +1452,7 @@ function paginaConfigControles() {
     nada.hidden = itens.some(({ el }) => !el.hidden);
   };
   const chips = criarChips({
-    rotulo: 'Filtrar controles', valor: '',
+    rotulo: 'Filtrar aplicativos', valor: '',
     opcoes: [
       { valor: '', texto: `Todos (${todos.length})` },
       { valor: 'basico', texto: `Básicos (${conta('basico')})` },
@@ -1439,7 +1462,7 @@ function paginaConfigControles() {
     onMudar: (v) => { grupo = v; aplicar(); },
   });
   const busca = h('label', { class: 'kz-busca kz-equipe__busca' }, criarIcone('busca'),
-    h('input', { type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar por nome ou código', 'aria-label': 'Buscar controle', onInput: (e) => { termo = e.target.value.trim(); aplicar(); } }));
+    h('input', { type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar por nome ou código', 'aria-label': 'Buscar aplicativo', onInput: (e) => { termo = e.target.value.trim(); aplicar(); } }));
   const resumo = h('div', { class: 'kz-resumo' },
     h('span', { class: 'kz-resumo__item' }, h('b', {}, ativos.length), ' ativos'),
     h('span', { class: 'kz-resumo__item' }, h('b', {}, conta('basico')), ' básicos'),
@@ -1454,13 +1477,13 @@ function paginaConfigControles() {
     ehControleRdo(c)
       ? h('span', { class: `kz-cfg-tile__aviso${aprovadoresDefinidos(c) === LADOS_APROVACAO.length ? '' : ' kz-cfg-tile__aviso--falta'}` }, `Aprovadores: ${aprovadoresDefinidos(c)} de ${LADOS_APROVACAO.length}`)
       : h('code', { class: 'kz-cfg-cod' }, c.id),
-    h('code', { class: 'kz-cfg-cod', title: 'Onde o controle salva as versões desta obra' }, resumoNuvem(c)),
+    h('code', { class: 'kz-cfg-cod', title: 'Onde o aplicativo salva as versões desta obra' }, resumoNuvem(c)),
     h('div', { class: 'kz-cfg-tile__acoes' }, bAprov(c), bEditar(c), bObsoleto(c), bDesativar(c))), c);
   const secAtivos = h('section', { class: 'kz-cfg-sec' },
-    h('h3', { class: 'kz-cfg-sec__tit' }, `Ativos na obra (${ativos.length})`, h('span', { class: 'kz-cfg-sec__dica' }, 'clique no ícone para abrir o controle')),
+    h('h3', { class: 'kz-cfg-sec__tit' }, `Ativos na obra (${ativos.length})`, h('span', { class: 'kz-cfg-sec__dica' }, 'clique no ícone para abrir o aplicativo')),
     ativos.length
       ? h('div', { class: 'kz-cfg-tiles' }, ativos.map((c) => tile(c, todos.indexOf(c))))
-      : h('div', { class: 'kz-cfg-nada' }, criarIcone('tabela'), h('b', {}, 'Nenhum controle ativo'), h('span', {}, 'Use "Ativar controles básicos" ou "Cadastrar controle".')));
+      : h('div', { class: 'kz-cfg-nada' }, criarIcone('tabela'), h('b', {}, 'Nenhum aplicativo ativo'), h('span', {}, 'Use "Ativar aplicativos básicos" ou "Cadastrar aplicativo".')));
   if (ativos.length) secoes.push(secAtivos);
 
   // Obsoletos: bloco separado, com Reativar
@@ -1520,7 +1543,7 @@ function personalizacaoDoControle(id) {
 function paginaControlador() {
   const itens = controlesDeTodasObras();
   const busca = h('input', {
-    type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar controle', 'aria-label': 'Buscar controle',
+    type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar aplicativo', 'aria-label': 'Buscar aplicativo',
     onInput: (e) => {
       const t = e.target.value.trim().toLowerCase();
       grade.querySelectorAll('.kz-ctl').forEach((el) => { el.hidden = Boolean(t) && !el.dataset.nome.includes(t); });
@@ -1539,7 +1562,7 @@ function paginaControlador() {
           c.personalizado ? h('span', { class: 'kz-ctl__selo' }, 'Personalizado') : null)),
       criarBotao({
         texto: 'Editar', icone: 'editar', variante: 'outline', tamanho: 'sm', desabilitado: semObra,
-        titulo: semObra ? 'Ative este controle em uma obra para poder editar' : `Mudar nome e logo de ${c.nome}`,
+        titulo: semObra ? 'Ative este aplicativo em uma obra para poder editar' : `Mudar nome e logo de ${c.nome}`,
         onClick: () => abrirEditorControlador(c, i),
       }));
   }));
@@ -1557,9 +1580,9 @@ function paginaControlador() {
   }).elemento;
   return [
     identidade,
-    criarAlerta({ tipo: 'info', mensagem: 'Aqui você muda o nome e o logo (ícone e cor) de cada controle. A mudança vale para todas as obras que usam o controle e para as obras novas.' }),
+    criarAlerta({ tipo: 'info', mensagem: 'Aqui você muda o nome e o logo (ícone e cor) de cada aplicativo. A mudança vale para todas as obras que usam o aplicativo e para as obras novas.' }),
     criarPainel({
-      titulo: 'Controlador', icone: 'editar', tag: `${itens.length} controles`, semEspaco: true,
+      titulo: 'Controlador', icone: 'editar', tag: `${itens.length} aplicativos`, semEspaco: true,
       conteudo: h('div', { class: 'kz-controlador' },
         h('label', { class: 'kz-busca kz-controlador__busca' }, criarIcone('busca'), busca),
         grade),
@@ -1641,7 +1664,7 @@ function abrirEditorControlador(item, indice) {
   const desenhar = () => {
     const k = chaveAtual(); const n = corAtual();
     previa.replaceChildren(
-      h('div', { class: `kz-ctl-previa__app kz-cor-${n}` }, iconeApp(k, n), h('span', { class: 'kz-ctl-previa__nome' }, nome || 'Nome do controle')),
+      h('div', { class: `kz-ctl-previa__app kz-cor-${n}` }, iconeApp(k, n), h('span', { class: 'kz-ctl-previa__nome' }, nome || 'Nome do aplicativo')),
       h('span', { class: 'kz-ctl-previa__dica' }, icone || cor ? 'Logo escolhido' : 'Logo automático (pelo nome)'));
     galeria.replaceChildren(...Object.keys(ICONES_APP).map((chave) => h('button', {
       type: 'button', class: `kz-ctl-galeria__item${chave === k ? ' kz-ctl--sel' : ''}`, role: 'radio', 'aria-checked': String(chave === k), title: NOME_ICONE[chave] || chave,
@@ -1654,7 +1677,7 @@ function abrirEditorControlador(item, indice) {
   };
 
   const campoNome = h('input', {
-    type: 'text', class: 'ctc-input', value: nome, maxlength: 60, 'aria-label': 'Nome do controle',
+    type: 'text', class: 'ctc-input', value: nome, maxlength: 60, 'aria-label': 'Nome do aplicativo',
     onInput: (e) => { nome = e.target.value; desenhar(); },
   });
   const erroNome = h('span', { class: 'kz-ctl-erro' });
@@ -1666,7 +1689,7 @@ function abrirEditorControlador(item, indice) {
       h('div', { class: 'kz-ctl-editor' },
         previa,
         h('div', { class: 'kz-ctl-editor__campos' },
-          h('label', { class: 'kz-ctl-rotulo' }, 'Nome do controle', campoNome, erroNome),
+          h('label', { class: 'kz-ctl-rotulo' }, 'Nome do aplicativo', campoNome, erroNome),
           h('div', { class: 'kz-ctl-rotulo' }, 'Ícone', galeria),
           h('div', { class: 'kz-ctl-rotulo' }, 'Cor', cores))),
       h('p', { class: 'kz-ctl-aviso' }, `Vale para ${item.obras.length} ${item.obras.length === 1 ? 'obra' : 'obras'}: ${item.obras.map((o) => o.sigla).join(', ')}.`),
@@ -1688,7 +1711,7 @@ function abrirEditorControlador(item, indice) {
               if (cor) novo.cor = cor;
               return atualizarControlesObra(o.id, { [item.id]: novo }, [], perfil.email);
             }));
-            toast.sucesso('Controle atualizado', `${limpo} em ${item.obras.length} ${item.obras.length === 1 ? 'obra' : 'obras'}`);
+            toast.sucesso('Aplicativo atualizado', `${limpo} em ${item.obras.length} ${item.obras.length === 1 ? 'obra' : 'obras'}`);
             modal.fechar();
             await recarregar('controlador');
           } catch (erro) {
@@ -1741,7 +1764,7 @@ function abrirNovaObra() {
     tamanho: 'lg',
     destruirAoFechar: true,
     conteudo: [
-      h('p', { class: 'ctc-text-sm ctc-text-muted' }, 'Controles básicos que a obra recebe (o gestor da obra pode mudar depois):'),
+      h('p', { class: 'ctc-text-sm ctc-text-muted' }, 'Aplicativos básicos que a obra recebe (o gestor da obra pode mudar depois):'),
       formulario.elemento,
     ],
     acoes: [
@@ -1796,7 +1819,7 @@ function paginaObras() {
       { campo: 'nome', titulo: 'Obra' },
       { campo: 'id', titulo: 'Código', classe: 'ctc-mono' },
       { campo: 'situacao', titulo: 'Situação', render: (v) => (v === 'encerrada' ? criarBadge({ texto: 'Encerrada', variante: 'neutral' }) : criarBadge({ texto: 'Ativa', variante: 'success' })) },
-      { campo: 'qtdControles', titulo: 'Controles', tipo: 'numero' },
+      { campo: 'qtdControles', titulo: 'Aplicativos', tipo: 'numero' },
       { campo: 'criadoEm', titulo: 'Criada em', formatar: (v) => (v ? formatarData(v) : '—') },
       {
         campo: 'acoes', titulo: '', ordenavel: false, classe: 'ctc-col--actions',
@@ -1907,7 +1930,7 @@ function paginaMigracao() {
       altura: 'auto',
       compacta: true,
       colunas: [
-        { campo: 'nome', titulo: 'Controle' },
+        { campo: 'nome', titulo: 'Aplicativo' },
         { campo: 'origem', titulo: 'Coleção antiga', classe: 'ctc-mono' },
         { campo: 'antigos', titulo: 'Documentos antigos' },
         { campo: 'naObra', titulo: `Documentos na ${obra.sigla}` },
@@ -1928,7 +1951,7 @@ function paginaMigracao() {
                   origem: m.origem, obra: obra.id, controle: m.controle, comConteudo: Boolean(m.comConteudo),
                   onProgresso: (feitos, total) => { botao.textContent = `${feitos}/${total}…`; },
                 });
-                toast.sucesso('Migração concluída', `${m.nome}: ${r.copiados} copiado(s), ${r.ignorados} mantido(s) (já mais novos na obra), de ${r.total}.`);
+                toast.sucesso('Migração concluída', `${m.nome}: ${plural(r.copiados, 'copiado', 'copiados')}, ${plural(r.ignorados, 'mantido', 'mantidos')} (já mais novos na obra), de ${r.total}.`);
               } catch (erro) {
                 toast.erro('Migração interrompida', erro.message);
               }
@@ -1945,7 +1968,7 @@ function paginaMigracao() {
     criarAlerta({
       tipo: 'info',
       titulo: 'Como funciona',
-      mensagem: 'Os dados de antes do Portal eram todos da WSF3. Aqui eles são copiados para dentro da obra, controle por controle, conforme cada aplicativo é adaptado. Pode rodar de novo sem duplicar. As coleções antigas ficam intactas como backup até você conferir.',
+      mensagem: 'Os dados de antes do Portal eram todos da WSF3. Aqui eles são copiados para dentro da obra, aplicativo por aplicativo, conforme cada aplicativo é adaptado. Pode rodar de novo sem duplicar. As coleções antigas ficam intactas como backup até você conferir.',
     }),
     painel.elemento,
   ];
@@ -1961,16 +1984,16 @@ function abrirAjuda() {
     titulo: 'Sobre o Portal KZ',
     destruirAoFechar: true,
     conteudo: [
-      h('p', {}, 'Ponto de acesso aos controles da KZ Planejamento. Em "Minhas obras" aparecem as obras em que você tem acesso a algum controle; ao abrir a obra, você vê só os controles liberados para você. Os gestores também liberam aqui a equipe e os controles da obra.'),
+      h('p', {}, 'Ponto de acesso aos aplicativos da KZ Planejamento (Controle de Efetivo, RDO e outros). Em "Minhas obras" aparecem as obras em que você tem acesso a algum aplicativo; ao abrir a obra, você vê só os aplicativos liberados para você. Os gestores também liberam aqui a equipe e os aplicativos da obra.'),
       criarAlerta({
         tipo: 'info',
         titulo: 'Perfis',
-        mensagem: 'Gestor geral: cria obras e nomeia gestores. Gestor da obra: libera a equipe e os controles da obra. Admin: vê, salva e exclui. Editor: vê e salva. Leitor: só vê.',
+        mensagem: 'Gestor geral: cria obras e nomeia gestores. Gestor da obra: libera a equipe e os aplicativos da obra. Admin: vê, salva e exclui. Editor: vê e salva. Leitor: só vê.',
       }),
       criarAlerta({
         tipo: 'success',
         titulo: 'Segurança',
-        mensagem: 'Nos controles já adaptados por obra, as permissões são conferidas pelo banco de dados (regras do Firebase), não só por esta tela. Os controles ainda no modelo antigo continuam como antes até serem adaptados.',
+        mensagem: 'Nos aplicativos que separam os dados por obra, as permissões são conferidas também pela nuvem, não só por esta tela. Os que ainda usam os mesmos dados em todas as obras não têm essa conferência.',
       }),
     ],
     acoes: [{ texto: 'Fechar', variante: 'primary' }],
@@ -1993,9 +2016,9 @@ function montarPortal(paginaInicial = 'inicio') {
   const gestorObra = ehGestorDaObra(obra);
 
   const itensObra = obra ? [
-    { id: 'controles', texto: 'Controles', icone: 'tabela' },
+    { id: 'controles', texto: 'Aplicativos', icone: 'tabela' },
     gestorObra ? { id: 'equipe', texto: 'Equipe da obra', icone: 'usuario' } : null,
-    gestorObra ? { id: 'config-controles', texto: 'Controles da obra', icone: 'configuracao' } : null,
+    gestorObra ? { id: 'config-controles', texto: 'Configurar aplicativos', icone: 'configuracao' } : null,
   ].filter(Boolean) : [];
 
   const secoes = [
@@ -2004,7 +2027,7 @@ function montarPortal(paginaInicial = 'inicio') {
     perfil.gestorGeral ? {
       titulo: 'Gestão geral',
       itens: [
-        { id: 'obras', texto: 'Obras', icone: 'configuracao' },
+        { id: 'obras', texto: 'Cadastro de obras', icone: 'configuracao' },
         { id: 'controlador', texto: 'Controlador', icone: 'editar' },
         { id: 'usuarios', texto: 'Usuários', icone: 'usuario' },
         { id: 'migracao', texto: 'Migração de dados', icone: 'upload' },
@@ -2016,7 +2039,7 @@ function montarPortal(paginaInicial = 'inicio') {
   const paginas = {
     inicio: { titulo: 'Minhas obras', caminho: ['Início'], render: paginaInicio },
     controles: {
-      titulo: 'Controles', caminho: caminhoObra, render: paginaControles,
+      titulo: 'Aplicativos', caminho: caminhoObra, render: paginaControles,
       // sem menu, quem nao e gestor volta para as obras por este botao
       acoes: souGestor() ? [] : [{ texto: 'Minhas obras', icone: 'chevron-esquerda', variante: 'outline', onClick: () => app.navegar('inicio') }],
     },
@@ -2028,14 +2051,14 @@ function montarPortal(paginaInicial = 'inicio') {
       ] : [],
     },
     'config-controles': {
-      titulo: 'Controles da obra', caminho: caminhoObra, render: paginaConfigControles,
+      titulo: 'Configurar aplicativos', caminho: caminhoObra, render: paginaConfigControles,
       acoes: gestorObra ? [
-        { texto: 'Ativar controles básicos', icone: 'check', variante: 'outline', onClick: () => abrirAtivarBasicos(obra) },
-        { texto: 'Cadastrar controle', icone: 'mais', variante: 'primary', onClick: () => abrirControleProprio(obra) },
+        { texto: 'Ativar aplicativos básicos', icone: 'check', variante: 'outline', onClick: () => abrirAtivarBasicos(obra) },
+        { texto: 'Cadastrar aplicativo', icone: 'mais', variante: 'primary', onClick: () => abrirControleProprio(obra) },
       ] : [],
     },
     obras: {
-      titulo: 'Obras', caminho: ['Gestão geral'], render: paginaObras,
+      titulo: 'Cadastro de obras', caminho: ['Gestão geral'], render: paginaObras,
       acoes: perfil.gestorGeral ? [{ texto: 'Nova obra', icone: 'mais', variante: 'primary', onClick: abrirNovaObra }] : [],
     },
     controlador: { titulo: 'Controlador', caminho: ['Gestão geral'], render: paginaControlador },
@@ -2070,7 +2093,7 @@ function montarPortal(paginaInicial = 'inicio') {
         { texto: 'Sair', icone: 'sair', variante: 'outline', titulo: 'Sair do Portal KZ neste navegador', onClick: sairDoPortal },
       ].filter(Boolean),
     },
-    menu: { secoes, rodape: 'KZ App Standard v1.7' },
+    menu: { secoes },
     paginas,
     paginaInicial: paginas[paginaInicial] ? paginaInicial : 'inicio',
   });
