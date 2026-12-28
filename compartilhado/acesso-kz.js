@@ -359,13 +359,13 @@ export function criarTelaEscolhaObra({ logo = 'KZ', titulo, obras, onEscolher, o
   return { remover: () => elemento.remove() };
 }
 
-/** Tela de aviso dos controles (sem acesso, obra nao encontrada etc.), sem citar o Portal. */
+/** Tela de aviso dos controles (sem acesso, obra nao encontrada etc.), sem citar o Portal. Sem onSair: nao mostra "Sair". */
 export function criarTelaAviso({ logo = 'KZ', titulo, aviso, mensagem, acoes = [], onSair }) {
   const elemento = cartaoEntrada({ logo, titulo },
     h('section', { class: 'ctc-landing__section' },
       criarAlerta({ tipo: 'warning', titulo: aviso, mensagem }),
       ...acoes,
-      criarBotao({ texto: 'Sair', icone: 'sair', variante: 'ghost', bloco: true, onClick: onSair })));
+      onSair ? criarBotao({ texto: 'Sair', icone: 'sair', variante: 'ghost', bloco: true, onClick: onSair }) : null));
   document.body.append(elemento);
   return { remover: () => elemento.remove() };
 }

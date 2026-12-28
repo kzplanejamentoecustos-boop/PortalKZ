@@ -26,7 +26,7 @@
 
 import {
   h, conteudoLogo, montarAplicativo, criarPainel, criarKpi, criarChips, criarBadge, criarAlerta, criarCard, criarIcone,
-  criarTabela, criarFormulario, criarModal, confirmar, solicitarValor, criarBotao, toast, notificar,
+  criarTabela, criarFormulario, criarModal, confirmar, solicitarValor, criarBotao, comCarregamento, toast, notificar,
 } from './compartilhado/componentes.js';
 
 import { formatarData, ordenar, lerImagemComoDataURL, interpretarConfigFirebase } from './compartilhado/funcionalidades.js';
@@ -139,32 +139,78 @@ function limparTela() {
   if (app) { app.destruir(); app = null; }
 }
 
+/** Tela de espera (abrindo o Portal, carregando as obras), no lugar da pagina em branco. */
+function mostrarEspera(texto) {
+  limparTela();
+  const tela = h('div', { class: 'ctc-landing' }, h('div', { class: 'ctc-landing__card' },
+    h('div', { class: 'ctc-landing__brand' },
+      h('div', { class: 'ctc-landing__logo' }, conteudoLogo(MARCA.logo)),
+      h('h1', { class: 'ctc-landing__title' }, MARCA.titulo)),
+    h('div', { class: 'kz-espera', role: 'status' }, h('span', { class: 'ctc-spinner', 'aria-hidden': 'true' }), texto)));
+  document.body.append(tela);
+  telaAguardando = { remover: () => tela.remove() };
+}
+
+const CODIGOS_SEM_CONEXAO = ['unavailable', 'deadline-exceeded', 'auth/network-request-failed'];
+
+/**
+ * O Portal nao abriu: a tela fica ate a pessoa tentar de novo. Quem ja entrou continua conectado
+ * (voltar ao login nao resolve: o Firebase nao avisa de novo quando a mesma pessoa entra).
+ * erro = null: o proprio Firebase nao carregou.
+ */
+function mostrarFalha(erro = null) {
+  limparTela();
+  const semConexao = !erro || CODIGOS_SEM_CONEXAO.includes(erro.code);
+  const textos = semConexao
+    ? { aviso: 'Sem conexão com a nuvem', mensagem: `${usuarioAtual ? 'Você continua conectado e não precisa digitar a senha de novo. ' : ''}Confira a internet e toque em "Tentar de novo".` }
+    : { aviso: 'Não foi possível abrir o Portal', mensagem: `${erro.message} Se continuar, fale com o gestor.` };
+  telaAguardando = criarTelaAviso({
+    logo: MARCA.logo, titulo: MARCA.titulo, ...textos,
+    acoes: [criarBotao({
+      texto: 'Tentar de novo', variante: 'primary', bloco: true,
+      onClick: () => {
+        // sem internet, recarregar trocaria esta tela pela pagina de erro do navegador
+        if (navigator.onLine === false) toast.aviso('O aparelho ainda está sem internet');
+        else window.location.reload();
+      },
+    })],
+    onSair: usuarioAtual ? sairDoPortal : null,
+  });
+}
+
 async function sairDoPortal() {
   try { await sair(); } catch (erro) { toast.erro('Não foi possível sair', erro.message); }
 }
 
-/** (Re)carrega o perfil e mostra a tela certa. pagina: pagina a abrir depois. */
+/** (Re)carrega o perfil e mostra a tela certa. pagina: pagina a abrir depois. Retorna true se carregou. */
 async function recarregar(pagina) {
-  if (!usuarioAtual) return;
+  if (!usuarioAtual) return false;
+  const quem = usuarioAtual;
+  if (!app) mostrarEspera('Carregando suas obras…');
   try {
-    perfil = await carregarPerfil(usuarioAtual);
-    if (!perfil.temCadastro) {
-      await garantirCadastro(usuarioAtual);
-      perfil.temCadastro = true;
+    const novo = await carregarPerfil(quem);
+    if (!novo.temCadastro) {
+      await garantirCadastro(quem);
+      novo.temCadastro = true;
     }
+    if (usuarioAtual !== quem) return false;   // saiu (ou trocou de conta) enquanto carregava
+    perfil = novo;
   } catch (erro) {
-    limparTela();
-    telaLogin.mostrar();
-    toast.erro('Não foi possível carregar seu acesso', erro.message);
-    return;
+    if (usuarioAtual !== quem) return false;
+    // Portal ja aberto: mantem a tela e so avisa
+    if (app) toast.erro('Não foi possível atualizar', erro.message);
+    else mostrarFalha(erro);
+    return false;
   }
 
   limparTela();
   // Todo mundo com login entra. Quem nao e gestor ve so "Minhas obras" e os controles liberados;
   // a obra so aparece se a pessoa tiver acesso a pelo menos um controle dela.
   // Obra encerrada: so o gestor geral continua vendo (mesma regra dos controles abertos pelo link direto).
-  perfil.obras = perfil.obras.filter((o) => (o.situacao !== 'encerrada' || perfil.gestorGeral)
-    && (ehGestorDaObra(o) || listaControles(o).some((c) => papelNoControle(o.membro, c.id))));
+  const comAcesso = perfil.obras.filter((o) => ehGestorDaObra(o) || listaControles(o).some((c) => papelNoControle(o.membro, c.id)));
+  const visivel = (o) => o.situacao !== 'encerrada' || perfil.gestorGeral;
+  perfil.obras = comAcesso.filter(visivel);
+  perfil.encerradas = comAcesso.filter((o) => !visivel(o)).map((o) => o.nome);   // para explicar por que sumiram
 
   const salva = lerObraSalva();
   obraAtual = perfil.obras.find((o) => o.id === (obraAtual && obraAtual.id))
@@ -173,6 +219,7 @@ async function recarregar(pagina) {
   // Sem pagina pedida (F5, link direto, login): fica na pagina do # da URL, se ela estiver no menu desta pessoa.
   const doHash = window.location.hash.slice(1);
   montarPortal(pagina || (paginaPermitida(doHash) ? doHash : 'inicio'));
+  return true;
 }
 
 /** A pagina aparece no menu desta pessoa, com a obra atual? */
@@ -381,6 +428,23 @@ function cartaoObra(obra, i) {
         h('span', { class: 'kz-obra__entrar' }, 'Entrar →'))));
 }
 
+/** Quem entrou e nao tem obra: o que passar ao gestor e como conferir se ja foi liberado. */
+function avisoSemObra() {
+  const botao = criarBotao({
+    texto: 'Verificar de novo', variante: 'primary',
+    onClick: () => comCarregamento(botao, async () => {
+      if (await recarregar('inicio') && !perfil.obras.length) toast.info('Ainda não há obra liberada', 'Fale com o gestor da obra e verifique de novo depois.');
+    }),
+  });
+  return h('div', { class: 'kz-vazio' },
+    perfil.encerradas.length ? h('p', {}, `${textoEncerradas()} Se precisar consultar, fale com o gestor geral.`) : null,
+    h('p', {}, 'Para liberar uma obra, passe ao gestor o e-mail desta conta:'),
+    h('p', { class: 'kz-vazio__email' }, perfil.email),
+    botao);
+}
+
+const textoEncerradas = () => `${perfil.encerradas.length === 1 ? 'Obra encerrada, que não aparece mais aqui' : 'Obras encerradas, que não aparecem mais aqui'}: ${perfil.encerradas.join(', ')}.`;
+
 function paginaInicio() {
   const obras = perfil.obras;
   const ativas = obras.filter((o) => o.situacao !== 'encerrada').length;
@@ -389,7 +453,8 @@ function paginaInicio() {
   const faixa = h('div', { class: 'kz-boas-vindas kz-boas-vindas--grande' },
     h('div', {},
       h('p', { class: 'kz-boas-vindas__titulo' }, `${saudacao()}, ${primeiroNome()}!`),
-      h('p', { class: 'kz-boas-vindas__texto' }, obras.length ? 'Escolha a obra para ver os seus aplicativos.' : 'Ainda não há obras liberadas para você.')),
+      h('p', { class: 'kz-boas-vindas__texto' }, obras.length ? 'Escolha a obra para ver os seus aplicativos.'
+        : perfil.gestorGeral ? 'Crie a primeira obra para começar.' : 'Ainda não há obras liberadas para você.')),
     h('div', { class: 'kz-numeros' },
       h('span', { class: 'kz-numero' }, h('strong', {}, String(obras.length)), obras.length === 1 ? 'obra' : 'obras'),
       h('span', { class: 'kz-numero' }, h('strong', {}, String(ativas)), ativas === 1 ? 'ativa' : 'ativas'),
@@ -397,11 +462,12 @@ function paginaInicio() {
 
   const listaObras = obras.length
     ? h('div', { class: 'kz-obras' }, obras.map(cartaoObra))
-    : h('div', { class: 'kz-vazio' }, perfil.gestorGeral ? 'Nenhuma obra cadastrada.' : 'Nenhuma obra liberada para você. Fale com o gestor da obra.');
+    : perfil.gestorGeral ? null : avisoSemObra();
+  const encerradas = obras.length && perfil.encerradas.length ? h('p', { class: 'ctc-text-muted ctc-text-sm' }, textoEncerradas()) : null;
   const titulo = obras.length > 1 ? h('h2', { class: 'kz-secao' }, `${obras.length} obras`) : null;
 
   // Quem nao e gestor ve so a lista de obras.
-  if (!souGestor()) return [faixa, titulo, listaObras];
+  if (!souGestor()) return [faixa, titulo, listaObras, encerradas];
 
   return [
     faixa,
@@ -413,6 +479,7 @@ function paginaInicio() {
     }),
     titulo,
     listaObras,
+    encerradas,
   ];
 }
 
@@ -1974,15 +2041,19 @@ function souGestor() {
 
 /* Inicio: carrega o Firebase e acompanha o login. */
 (async () => {
+  mostrarEspera('Abrindo o Portal…');
+  // Demorou demais: mostra "Tentar de novo", mas segue esperando (se a internet voltar, o Portal abre sozinho).
+  const demora = setTimeout(() => mostrarFalha(), 20000);
   try {
     await iniciarFirebase(FIREBASE);
     lerIdentidadePortal().then(aplicarMarca).catch(() => { /* sem titulo/logo salvos: fica o atual */ });
   } catch (erro) {
-    telaLogin.mostrar();
-    toast.erro('Firebase indisponível', erro.message);
+    clearTimeout(demora);
+    mostrarFalha();
     return;
   }
   await observarLogin((usuario) => {
+    clearTimeout(demora);
     usuarioAtual = usuario;
     if (!usuario) {
       perfil = null;
