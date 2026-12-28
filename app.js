@@ -26,7 +26,7 @@
 
 import {
   h, conteudoLogo, montarAplicativo, criarPainel, criarKpi, criarChips, criarBadge, criarAlerta, criarCard, criarIcone,
-  criarTabela, criarFormulario, criarModal, confirmar, solicitarValor, criarBotao, comCarregamento, toast, notificar,
+  criarTabela, criarFormulario, criarModal, fecharModais, confirmar, solicitarValor, criarBotao, comCarregamento, toast, notificar,
 } from './compartilhado/componentes.js';
 
 import { formatarData, ordenar, lerImagemComoDataURL, interpretarConfigFirebase } from './compartilhado/funcionalidades.js';
@@ -113,6 +113,7 @@ const CONTROLES_POR_OBRA = new Set(['efetivo', 'faturamento', 'rdo', 'combustive
 
 const VARIANTE_PAPEL ={ admin: 'solid', editor: 'info', leitor: 'neutral' };
 const CHAVE_OBRA = 'kz-portal-obra';
+const CHAVE_DONO = 'kz-portal-dono';   // de quem sao a obra e os recentes guardados neste aparelho
 
 
 /* =============================================================================
@@ -138,6 +139,55 @@ function limparTela() {
   if (telaAguardando) { telaAguardando.remover(); telaAguardando = null; }
   if (app) { app.destruir(); app = null; }
 }
+
+/* ---------- Botao "Voltar" do navegador e do celular ----------
+ * Cada troca de pagina e cada janela aberta guardam um passo no historico, com a obra daquela aba:
+ *   history.state = { obra, janela }
+ * Voltar fecha a janela aberta ou mostra a pagina anterior. Janela fechada pelo "x" deixa o passo dela
+ * para tras: ele e reaproveitado pela proxima pagina ou pulado no proximo Voltar.
+ */
+let passoDeJanela = Boolean(window.history.state && window.history.state.janela);   // o passo atual e de uma janela?
+window.history.scrollRestoration = 'manual';   // cada pagina abre no topo
+
+function gravarPasso(pagina, { novo = false, janela = false } = {}) {
+  const estado = { obra: obraAtual ? obraAtual.id : null, janela };
+  window.history[novo && !passoDeJanela ? 'pushState' : 'replaceState'](estado, '', `#${pagina}`);
+  passoDeJanela = janela;
+}
+
+document.addEventListener('ctc-modal-aberto', () => {
+  if (passoDeJanela) return;
+  window.history.pushState({ ...window.history.state, janela: true }, '', window.location.href);
+  passoDeJanela = true;
+});
+
+const PAGINAS_DA_OBRA = ['controles', 'equipe', 'config-controles'];
+
+window.addEventListener('popstate', (e) => {
+  const estado = e.state || {};
+  const vinhaDeJanela = passoDeJanela;
+  passoDeJanela = Boolean(estado.janela);
+  const fechou = fecharModais() > 0;
+  if (!app || !perfil) {
+    if (!fechou && !usuarioAtual) window.history.back();   // tela de login: nao ha pagina anterior para mostrar
+    return;
+  }
+  // So as paginas da obra voltam para a obra daquele passo; em "Minhas obras" continua a ultima aberta.
+  const pedida = window.location.hash.slice(1);
+  const anterior = obraAtual;
+  const obra = PAGINAS_DA_OBRA.includes(pedida) && perfil.obras.find((o) => o.id === estado.obra);
+  if (obra) obraAtual = obra;
+  let pagina = pedida;
+  if (!paginaPermitida(pagina)) { obraAtual = anterior; pagina = app.paginaAtual(); }   // passo ou endereco sem permissao: fica onde esta
+  if (pagina === app.paginaAtual() && obraAtual === anterior) {
+    if (pedida !== pagina) gravarPasso(pagina);
+    else if (!fechou && vinhaDeJanela && !passoDeJanela) window.history.back();   // passo de janela ja fechada: volta mais um
+    return;
+  }
+  if (obraAtual !== anterior) guardarObra(obraAtual.id);
+  montarPortal(pagina);
+  window.scrollTo(0, 0);
+});
 
 /** Tela de espera (abrindo o Portal, carregando as obras), no lugar da pagina em branco. */
 function mostrarEspera(texto) {
@@ -204,6 +254,7 @@ async function recarregar(pagina) {
   }
 
   limparTela();
+  esquecerPessoaAnterior(quem.uid);
   // Todo mundo com login entra. Quem nao e gestor ve so "Minhas obras" e os controles liberados;
   // a obra so aparece se a pessoa tiver acesso a pelo menos um controle dela.
   // Obra encerrada: so o gestor geral continua vendo (mesma regra dos controles abertos pelo link direto).
@@ -214,6 +265,7 @@ async function recarregar(pagina) {
 
   const salva = lerObraSalva();
   obraAtual = perfil.obras.find((o) => o.id === (obraAtual && obraAtual.id))
+    || perfil.obras.find((o) => o.id === (window.history.state && window.history.state.obra))   // a obra desta aba
     || perfil.obras.find((o) => o.id === salva)
     || perfil.obras[0] || null;
   // Sem pagina pedida (F5, link direto, login): fica na pagina do # da URL, se ela estiver no menu desta pessoa.
@@ -236,6 +288,20 @@ function paginaPermitida(id) {
    02. UTILITARIOS
    ========================================================================== */
 
+/** Aparelho dividido: quem entra depois nao herda a pagina, a obra e os recentes de quem usou antes. */
+function esquecerPessoaAnterior(uid) {
+  try {
+    const dono = localStorage.getItem(CHAVE_DONO);
+    if (dono && dono !== uid) {
+      localStorage.removeItem(CHAVE_OBRA);
+      localStorage.removeItem(CHAVE_RECENTES);
+      obraAtual = null;
+      gravarPasso('inicio');
+    }
+    localStorage.setItem(CHAVE_DONO, uid);
+  } catch { /* sem armazenamento: nada guardado para esquecer */ }
+}
+
 function lerObraSalva() {
   try { return localStorage.getItem(CHAVE_OBRA); } catch { return null; }
 }
@@ -248,7 +314,9 @@ const ehGestorDaObra = (obra) => Boolean(perfil.gestorGeral || (obra && obra.mem
 function selecionarObra(obra, pagina = 'controles') {
   obraAtual = obra;
   guardarObra(obra.id);
+  gravarPasso(pagina, { novo: true });
   montarPortal(pagina);
+  window.scrollTo(0, 0);
 }
 
 function listaControles(obra, { comObsoletos = false } = {}) {
@@ -1918,7 +1986,9 @@ function descricaoPerfil() {
 function montarPortal(paginaInicial = 'inicio') {
   limparTela();
   // a pagina pedida vence o #id antigo da URL (o menu sincroniza com o #)
-  window.history.replaceState(null, '', `#${paginaInicial}`);
+  const estado = window.history.state;
+  const mesmoPasso = window.location.hash === `#${paginaInicial}` && estado && estado.obra === (obraAtual ? obraAtual.id : null);
+  gravarPasso(paginaInicial, { janela: Boolean(mesmoPasso && passoDeJanela) });
   const obra = obraAtual;
   const gestorObra = ehGestorDaObra(obra);
 
@@ -2005,6 +2075,16 @@ function montarPortal(paginaInicial = 'inicio') {
     paginaInicial: paginas[paginaInicial] ? paginaInicial : 'inicio',
   });
 
+  // Trocar de pagina guarda o passo (para o Voltar), abre no topo e acerta a barra de baixo.
+  // Mostrar de novo a mesma pagina (ex.: depois de salvar) nao muda nada disso.
+  const mostrar = app.navegar;
+  app.navegar = (id) => {
+    const mudou = Boolean(paginas[id]) && id !== app.paginaAtual();
+    if (mudou) gravarPasso(id, { novo: true });
+    mostrar(id);
+    if (mudou) { window.scrollTo(0, 0); marcarBarra(); }
+  };
+
   // Quem nao e gestor ve so as obras e os controles: sem o botao "Menu" e sem o painel do menu.
   if (!souGestor()) {
     const botaoMenu = app.elemento.querySelector('.ctc-header__menu-toggle');
@@ -2054,6 +2134,8 @@ function souGestor() {
   }
   await observarLogin((usuario) => {
     clearTimeout(demora);
+    // Saiu ou trocou de conta (aqui ou em outra aba): nada da pessoa anterior fica na tela.
+    if (perfil && (!usuario || usuario.uid !== perfil.uid)) { fecharModais(); perfil = null; limparTela(); }
     usuarioAtual = usuario;
     if (!usuario) {
       perfil = null;

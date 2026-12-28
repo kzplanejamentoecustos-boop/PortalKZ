@@ -1514,6 +1514,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/** Fecha todas as janelas abertas, da ultima para a primeira (como clicar no x). Retorna quantas fechou. */
+export function fecharModais() {
+  const abertas = [...pilhaModais].reverse();
+  abertas.forEach((m) => m.fechar());
+  return abertas.length;
+}
+
 /**
  * criarModal({
  *   titulo, conteudo, tamanho: sm|md|lg|xl, perigo,
@@ -1521,6 +1528,7 @@ document.addEventListener('keydown', (e) => {
  *   fecharAoClicarFora (padrao true), fecharComEsc (padrao true), destruirAoFechar, onFechar
  * })
  * Retorna { elemento, corpo, abrir, fechar, definirConteudo, definirTitulo, destruir, estaAberto }.
+ * Ao abrir, dispara o evento "ctc-modal-aberto" no documento (o Portal usa para o botao Voltar).
  */
 export function criarModal({
   titulo = '', conteudo, tamanho = 'md', perigo = false, acoes = [], fecharAoClicarFora = true,
@@ -1572,6 +1580,7 @@ export function criarModal({
     focoAnterior = document.activeElement;
     elemento.classList.add('is-open');
     pilhaModais.push(registro);
+    document.dispatchEvent(new CustomEvent('ctc-modal-aberto'));
     document.body.style.overflow = 'hidden';
     const alvo = corpo.querySelector(SELETOR_FOCAVEL) || dialogo.querySelector('.ctc-modal__close');
     if (alvo) alvo.focus();
