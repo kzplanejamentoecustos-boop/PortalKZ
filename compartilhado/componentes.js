@@ -546,6 +546,7 @@ export function montarAplicativo({
       texto: 'Menu', icone: 'menu', variante: 'outline', classe: 'ctc-header__menu-toggle',
       onClick: (e) => { e.stopPropagation(); alternarPainel(); },
     });
+    botaoMenu.setAttribute('aria-label', 'Menu');   // o texto pode ficar escondido no celular
     botaoMenu.setAttribute('aria-haspopup', 'true');
     botaoMenu.setAttribute('aria-expanded', 'false');
     botaoMenu.setAttribute('aria-controls', men.elemento.id);
@@ -562,6 +563,11 @@ export function montarAplicativo({
     }, ouvir);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && app.classList.contains('ctc-app--menu-aberto')) { alternarPainel(false); botaoMenu.focus(); }
+    }, ouvir);
+    // Teclado: ao sair do menu com Tab, ele fecha (nao fica aberto por cima da pagina)
+    app.addEventListener('focusout', (e) => {
+      const dentro = (el) => men.elemento.contains(el) || botaoMenu.contains(el);
+      if (app.classList.contains('ctc-app--menu-aberto') && dentro(e.target) && e.relatedTarget && !dentro(e.relatedTarget)) alternarPainel(false);
     }, ouvir);
     window.addEventListener('resize', () => alternarPainel(false), ouvir);
   }

@@ -70,7 +70,7 @@ function aplicarMarca(dados) {
   const anterior = JSON.stringify(MARCA);
   MARCA = { logo: (dados && dados.logo) || MARCA_PADRAO.logo, titulo: (dados && dados.titulo) || MARCA_PADRAO.titulo };
   try { localStorage.setItem(CHAVE_MARCA, JSON.stringify(MARCA)); } catch (_) { /* aparelho sem espaco: segue sem cache */ }
-  document.title = MARCA.titulo;
+  atualizarTituloDaAba();
   const logo = telaLogin.elemento.querySelector('.ctc-landing__logo');
   if (logo) logo.replaceChildren(conteudoLogo(MARCA.logo));
   const titulo = telaLogin.elemento.querySelector('.ctc-landing__title');
@@ -136,6 +136,14 @@ function limparTela() {
   telaLogin.remover();
   if (telaAguardando) { telaAguardando.remover(); telaAguardando = null; }
   if (app) { app.destruir(); app = null; }
+  atualizarTituloDaAba();
+}
+
+/** Titulo da aba do navegador: "Aplicativos · WSF3 — Portal KZ Planejamento" (ajuda quem abre varias abas). */
+function atualizarTituloDaAba() {
+  const titulo = app && app.main.querySelector('h1');
+  const partes = titulo ? [titulo.textContent, PAGINAS_DA_OBRA.includes(app.paginaAtual()) && obraAtual ? obraAtual.sigla : null].filter(Boolean) : [];
+  document.title = partes.length ? `${partes.join(' · ')} — ${MARCA.titulo}` : MARCA.titulo;
 }
 
 /* ---------- Botao "Voltar" do navegador e do celular ----------
@@ -252,13 +260,16 @@ async function recarregar(pagina) {
   }
 
   limparTela();
-  esquecerPessoaAnterior(quem.uid);
+  const chegando = !window.history.state;   // abriu o Portal agora (F5 e Voltar ja tem o passo guardado)
+  const outraPessoa = esquecerPessoaAnterior(quem.uid);
   // Todo mundo com login entra. Quem nao e gestor ve so "Minhas obras" e os controles liberados;
   // a obra so aparece se a pessoa tiver acesso a pelo menos um controle dela.
   // Obra encerrada: so o gestor geral continua vendo (mesma regra dos controles abertos pelo link direto).
   const comAcesso = perfil.obras.filter((o) => ehGestorDaObra(o) || listaControles(o).some((c) => papelNoControle(o.membro, c.id)));
   const visivel = (o) => o.situacao !== 'encerrada' || perfil.gestorGeral;
-  perfil.obras = comAcesso.filter(visivel);
+  // Encerradas no fim; "Lote 9" antes de "Lote 18".
+  perfil.obras = comAcesso.filter(visivel).sort((a, b) => (a.situacao === 'encerrada') - (b.situacao === 'encerrada')
+    || String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
   perfil.encerradas = comAcesso.filter((o) => !visivel(o)).map((o) => o.nome);   // para explicar por que sumiram
 
   const salva = lerObraSalva();
@@ -268,7 +279,10 @@ async function recarregar(pagina) {
     || perfil.obras[0] || null;
   // Sem pagina pedida (F5, link direto, login): fica na pagina do # da URL, se ela estiver no menu desta pessoa.
   const doHash = window.location.hash.slice(1);
-  montarPortal(pagina || (paginaPermitida(doHash) ? doHash : 'inicio'));
+  let destino = pagina || (paginaPermitida(doHash) ? doHash : 'inicio');
+  // Quem tem uma obra so entra direto nos aplicativos dela ("Obras" continua no menu e na barra).
+  if (!pagina && destino === 'inicio' && (chegando || outraPessoa) && perfil.obras.length === 1 && liberadosNaObra(obraAtual).length) destino = 'controles';
+  montarPortal(destino);
   return true;
 }
 
@@ -288,6 +302,7 @@ function paginaPermitida(id) {
 
 /** Aparelho dividido: quem entra depois nao herda a pagina, a obra e os recentes de quem usou antes. */
 function esquecerPessoaAnterior(uid) {
+  let mudou = false;
   try {
     const dono = localStorage.getItem(CHAVE_DONO);
     if (dono && dono !== uid) {
@@ -295,9 +310,11 @@ function esquecerPessoaAnterior(uid) {
       localStorage.removeItem(CHAVE_RECENTES);
       obraAtual = null;
       gravarPasso('inicio');
+      mudou = true;
     }
     localStorage.setItem(CHAVE_DONO, uid);
   } catch { /* sem armazenamento: nada guardado para esquecer */ }
+  return mudou;
 }
 
 function lerObraSalva() {
@@ -328,6 +345,9 @@ function listaControles(obra, { comObsoletos = false } = {}) {
       id, ...c, basico: c.tipoEscolhido ? Boolean(c.basico) : Boolean(c.basico || CONTROLES_BASICOS[id]),
     })), 'nome');
 }
+
+/** Aplicativos da obra que esta pessoa pode abrir. */
+const liberadosNaObra = (obra) => listaControles(obra).filter((c) => papelNoControle(obra.membro, c.id));
 
 function badgePapel(papel) {
   return papel ? criarBadge({ texto: PAPEIS[papel] || papel, variante: VARIANTE_PAPEL[papel] }) : criarBadge({ texto: 'Sem acesso', variante: 'neutral' });
@@ -471,9 +491,13 @@ function saudacao() {
   return hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
 }
 
+/** Cor da capa: sai do codigo da obra, entao nao muda quando outra obra entra ou sai da lista. */
+const CORES_OBRA = [7, 2, 4, 1, 3, 11, 12, 15];
+const corObra = (obra) => CORES_OBRA[[...obra.id].reduce((t, l) => (t * 31 + l.charCodeAt(0)) >>> 0, 0) % CORES_OBRA.length];
+
 /** Cartao grande da obra: capa colorida com a sigla + nome + icones dos aplicativos liberados. */
-function cartaoObra(obra, i) {
-  const liberados = listaControles(obra).filter((c) => papelNoControle(obra.membro, c.id));
+function cartaoObra(obra) {
+  const liberados = liberadosNaObra(obra);
   const encerrada = obra.situacao === 'encerrada';
   const mostrar = liberados.slice(0, 6);
   const resto = liberados.length - mostrar.length;
@@ -484,7 +508,7 @@ function cartaoObra(obra, i) {
     : ehGestorDaObra(obra) ? 'Você é gestor desta obra'
       : soConsulta ? 'Você só consulta nesta obra' : 'Você faz parte desta obra';
 
-  return h('button', { type: 'button', class: `kz-obra kz-cor-${[7, 2, 4, 1, 3][i % 5]}`, onClick: () => selecionarObra(obra), title: `Entrar em ${obra.nome}` },
+  return h('button', { type: 'button', class: `kz-obra kz-cor-${corObra(obra)}`, onClick: () => selecionarObra(obra), title: `Entrar em ${obra.nome}` },
     h('span', { class: 'kz-obra__capa' },
       h('span', { class: 'kz-obra__sigla' }, obra.sigla || obra.id),
       h('span', { class: 'kz-obra__etiquetas' },
@@ -533,14 +557,30 @@ function paginaInicio() {
       h('span', { class: 'kz-numero' }, h('strong', {}, String(ativas)), ativas === 1 ? 'ativa' : 'ativas'),
       h('span', { class: 'kz-numero kz-numero--texto' }, h('strong', {}, papel), 'seu perfil')));
 
+  const cartoes = obras.map(cartaoObra);
   const listaObras = obras.length
-    ? h('div', { class: 'kz-obras' }, obras.map(cartaoObra))
+    ? h('div', { class: 'kz-obras' }, cartoes)
     : perfil.gestorGeral ? null : avisoSemObra();
   const encerradas = obras.length && perfil.encerradas.length ? h('p', { class: 'ctc-text-muted ctc-text-sm' }, textoEncerradas()) : null;
   const titulo = obras.length > 1 ? h('h2', { class: 'kz-secao' }, `${obras.length} obras`) : null;
 
+  // Busca por nome ou sigla: so com muitas obras.
+  const nadaAchado = h('p', { class: 'kz-busca__nada', role: 'status' });
+  const busca = obras.length > 6 ? h('div', { class: 'kz-busca' }, criarIcone('busca'), h('input', {
+    type: 'search', class: 'kz-busca__campo', placeholder: 'Buscar obra', 'aria-label': 'Buscar obra por nome ou sigla',
+    onInput: (e) => {
+      const digitado = e.target.value.trim();
+      const palavras = normalizarTexto(digitado).split(/\s+/).filter(Boolean);
+      cartoes.forEach((c, i) => {
+        const texto = normalizarTexto(`${obras[i].sigla || obras[i].id} ${obras[i].nome}`);
+        c.hidden = !palavras.every((p) => texto.includes(p));
+      });
+      nadaAchado.textContent = cartoes.every((c) => c.hidden) ? `Nenhuma obra com "${digitado}". Confira o nome ou apague a busca.` : '';
+    },
+  })) : null;
+
   // Quem nao e gestor ve so a lista de obras.
-  if (!souGestor()) return [faixa, titulo, listaObras, encerradas];
+  if (!souGestor()) return [faixa, busca, titulo, nadaAchado, listaObras, encerradas];
 
   return [
     faixa,
@@ -550,7 +590,9 @@ function paginaInicio() {
       mensagem: 'Crie a primeira obra em Gestão geral > Cadastro de obras.',
       acoes: perfil.gestorGeral ? [{ texto: 'Ir para o cadastro de obras', onClick: () => app.navegar('obras') }] : [],
     }),
+    busca,
     titulo,
+    nadaAchado,
     listaObras,
     encerradas,
   ];
@@ -687,7 +729,7 @@ function abrirVersoesControle(obra, c) {
 function paginaControles() {
   if (!obraAtual) return [criarAlerta({ tipo: 'info', mensagem: 'Escolha uma obra em "Minhas obras".' })];
   const obra = obraAtual;
-  const liberados = listaControles(obra).filter((c) => papelNoControle(obra.membro, c.id));
+  const liberados = liberadosNaObra(obra);
   const antigos = liberados.filter((c) => CONTROLES_BASICOS[c.id] && !CONTROLES_POR_OBRA.has(c.id));
 
   // Cada controle e um "aplicativo": icone colorido + nome; um clique abre o controle.
@@ -2041,7 +2083,7 @@ function montarPortal(paginaInicial = 'inicio') {
     controles: {
       titulo: 'Aplicativos', caminho: caminhoObra, render: paginaControles,
       // sem menu, quem nao e gestor volta para as obras por este botao
-      acoes: souGestor() ? [] : [{ texto: 'Minhas obras', icone: 'chevron-esquerda', variante: 'outline', onClick: () => app.navegar('inicio') }],
+      acoes: souGestor() ? [] : [{ texto: 'Minhas obras', icone: 'chevron-esquerda', variante: 'outline', classe: 'kz-so-computador', onClick: () => app.navegar('inicio') }],
     },
     equipe: {
       titulo: 'Equipe da obra', caminho: caminhoObra, render: paginaEquipe,
@@ -2105,7 +2147,7 @@ function montarPortal(paginaInicial = 'inicio') {
     const mudou = Boolean(paginas[id]) && id !== app.paginaAtual();
     if (mudou) gravarPasso(id, { novo: true });
     mostrar(id);
-    if (mudou) { window.scrollTo(0, 0); marcarBarra(); }
+    if (mudou) { window.scrollTo(0, 0); marcarBarra(); atualizarTituloDaAba(); }
   };
 
   // Quem nao e gestor ve so as obras e os controles: sem o botao "Menu" e sem o painel do menu.
@@ -2126,13 +2168,18 @@ function montarPortal(paginaInicial = 'inicio') {
   const barra = h('nav', { class: 'kz-barra', 'aria-label': 'Navegação' },
     itensBarra.map((it) => h('button', { type: 'button', class: 'kz-barra__item', 'data-pagina': it.id, onClick: () => { it.onClick(); marcarBarra(); } },
       iconeBarra(it.svg), h('span', { class: 'kz-barra__texto' }, it.texto))));
-  const marcarBarra = () => barra.querySelectorAll('.kz-barra__item').forEach((b) => b.classList.toggle('kz-barra__item--ativo', b.dataset.pagina === (app && app.paginaAtual())));
+  const marcarBarra = () => barra.querySelectorAll('.kz-barra__item').forEach((b) => {
+    const atual = b.dataset.pagina === (app && app.paginaAtual());
+    b.classList.toggle('kz-barra__item--ativo', atual);
+    if (atual) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   marcarBarra();
   if (ouvinteBarra) window.removeEventListener('hashchange', ouvinteBarra);
   ouvinteBarra = marcarBarra;
   window.addEventListener('hashchange', ouvinteBarra);
   app.elemento.append(barra);
   app.elemento.classList.add('kz-com-barra');
+  atualizarTituloDaAba();
 }
 
 let ouvinteBarra = null;

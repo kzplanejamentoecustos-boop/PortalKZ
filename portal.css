@@ -104,7 +104,7 @@
 .kz-cor-3, .kz-cor-13, .kz-cor-14, .kz-cor-17 { --kz-destaque: #1e3a5f; }
 
 /* Aplicativos da obra: icones soltos, sem cartao (como a tela inicial do celular) */
-.kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(max(120px, 6.4rem), 1fr)); gap: 8px; }
 .kz-apps:not(.kz-apps--obras) .kz-app { background: transparent; border: none; box-shadow: none; padding: 14px 6px; }
 .kz-apps:not(.kz-apps--obras) .kz-app:hover { background: var(--ctc-color-surface-alt); box-shadow: none; }
 .kz-apps:not(.kz-apps--obras) .kz-app__nome { font-weight: 500; font-size: .85rem; }
@@ -113,12 +113,13 @@
 /* ---------- Busca e blocos ---------- */
 .kz-busca {
   display: flex; align-items: center; gap: 10px;
-  padding: 0 16px; height: 48px; border-radius: 14px;
+  padding: 0 16px; min-height: 48px; border-radius: 14px;
   background: var(--ctc-color-surface); border: 1px solid var(--ctc-color-border);
   color: var(--ctc-color-text-muted);
 }
 .kz-busca:focus-within { border-color: var(--ctc-brand-600); box-shadow: 0 0 0 3px var(--ctc-brand-50); }
-.kz-busca__campo { flex: 1; border: none; outline: none; background: transparent; font: inherit; font-size: 1rem; color: var(--ctc-color-text); }
+.kz-busca > svg { flex: none; }
+.kz-busca__campo { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 1rem; color: var(--ctc-color-text); }
 .kz-busca__nada { margin: 0; padding: 12px 4px; color: var(--ctc-color-text-muted); }
 .kz-busca__nada:empty { display: none; }
 .kz-bloco { display: flex; flex-direction: column; gap: 6px; }
@@ -146,7 +147,8 @@
   .kz-barra__icone svg { width: 22px; height: 22px; }
   .kz-barra__item--ativo { color: var(--ctc-brand-900); }
   .kz-barra__item--ativo .kz-barra__icone { background: var(--ctc-brand-50); color: var(--ctc-brand-800); }
-  .kz-com-barra .ctc-main { padding-bottom: 96px; }
+  .kz-com-barra .ctc-main { padding-bottom: calc(78px + 1.2rem + env(safe-area-inset-bottom)); }
+  html { scroll-padding: 76px 0 calc(78px + 1.2rem); }   /* o foco do teclado nao fica atras do topo e da barra */
   /* toque: sem "pulo" de hover, so um leve aperto */
   .kz-app:hover, .kz-obra:hover { transform: none; }
   .kz-app:active, .kz-obra:active { transform: scale(.96); }
@@ -163,7 +165,11 @@
   .kz-com-barra .ctc-header__menu-toggle span:not(:first-child) { display: none; }
   .kz-com-barra .ctc-header__actions { display: none; }      /* conta e sair ficam na barra de baixo */
   .kz-com-barra .ctc-header__title { font-size: 1rem; }
-  .kz-com-barra .ctc-breadcrumb, .kz-com-barra .ctc-page-header { display: none; }
+  /* titulo da pagina: some da tela, mas o leitor de tela continua lendo; os botoes de acao ficam */
+  .kz-com-barra .ctc-page-header__titles { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .kz-com-barra .ctc-page-header:not(:has(.ctc-page-header__actions > :not(.kz-so-computador))) { margin: 0; padding: 0; min-height: 0; border: none; }
+  .kz-com-barra .ctc-page-header__actions .ctc-btn { flex: 1 1 auto; height: auto; min-height: 44px; }
+  .kz-com-barra .ctc-page-header .kz-so-computador { display: none; }
 
   .kz-boas-vindas { padding: 18px 18px; border-radius: 18px; }
   .kz-boas-vindas__titulo { font-size: 1.1rem; }
@@ -175,18 +181,18 @@
   .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__icon,
   .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__actions { display: none; }
   .ctc-panel:has(.kz-apps:not(.kz-apps--obras)) .ctc-panel__body { padding: 0; }
-  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(max(4.9rem, 23%), 1fr)); gap: 2px; }
   .kz-apps:not(.kz-apps--obras) .kz-app { padding: 10px 2px; gap: 6px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 58px; height: 58px; border-radius: 16px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone svg { width: 28px; height: 28px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__nome { font-size: .75rem; line-height: 1.2; }
   .kz-apps:not(.kz-apps--obras) .kz-app__papel { display: none; }
-  .kz-apps:not(.kz-apps--obras) .kz-app__marca { top: 2px; right: 0; font-size: .7rem; padding: 1px 5px; }
+  .kz-apps:not(.kz-apps--obras) .kz-app__marca { top: 2px; right: 0; font-size: min(.7rem, 13px); padding: 1px 5px; white-space: nowrap; }
 }
 
 /* ---------- Tablet ---------- */
 @media (min-width: 601px) and (max-width: 1024px) {
-  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(max(118px, 6.4rem), 1fr)); }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 80px; height: 80px; border-radius: 22px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone svg { width: 38px; height: 38px; }
   .kz-com-barra .ctc-header__actions .ctc-btn:not(:last-child) { display: none; } /* conta vai para a barra */
@@ -231,13 +237,14 @@
   box-shadow: 0 2px 6px rgba(15, 23, 42, .05);
   transition: transform .18s ease, box-shadow .18s ease;
 }
+.kz-obra[hidden] { display: none; }
 .kz-obra:hover { transform: translateY(-4px); box-shadow: 0 16px 32px rgba(15, 23, 42, .14); }
 .kz-obra:active { transform: translateY(-1px) scale(.99); }
 .kz-obra:focus-visible { outline: 3px solid var(--ctc-color-focus); outline-offset: 2px; }
 
 .kz-obra__capa {
   position: relative; display: flex; align-items: flex-end; justify-content: space-between;
-  height: 112px; padding: 16px 18px; color: var(--ctc-white);
+  min-height: 112px; padding: 16px 18px; color: var(--ctc-white);
   background:
     radial-gradient(circle at 90% 10%, rgba(255,255,255,.18) 0, transparent 40%),
     linear-gradient(135deg, var(--kz-cor-clara) -60%, var(--kz-cor) 60%);   /* mais escuro do lado da sigla */
@@ -273,7 +280,7 @@
 @media (max-width: 600px) {
   .kz-boas-vindas--grande { padding: 22px 20px; }
   .kz-numeros { margin-left: 0; width: 100%; }
-  .kz-numero { flex: 1; min-width: 0; padding: 8px; }
+  .kz-numero { flex: 1 1 4.6rem; min-width: 0; padding: 8px; }
   .kz-obras { grid-template-columns: 1fr; }
 }
 
@@ -281,7 +288,7 @@
   .kz-apps { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
   .kz-app__icone { width: 60px; height: 60px; border-radius: 16px; }
   .kz-app__icone svg { width: 30px; height: 30px; }
-  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .kz-apps:not(.kz-apps--obras) { grid-template-columns: repeat(auto-fill, minmax(max(4.9rem, 23%), 1fr)); gap: 2px; }
   .kz-apps:not(.kz-apps--obras) .kz-app__icone { width: 58px; height: 58px; border-radius: 16px; }
   .kz-boas-vindas { flex-wrap: wrap; }
   .kz-boas-vindas__acao { margin-left: 0; }
