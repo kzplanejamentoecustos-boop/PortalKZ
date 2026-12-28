@@ -494,9 +494,14 @@ function abrirVersoesControle(obra, c) {
       gestor ? { texto: 'Iniciar controle nesta obra', icone: 'mais', variante: 'outline', fechar: false, onClick: () => iniciarControle() } : null,
     ].filter(Boolean),
   });
-  let qtdVersoes = null;   // null = ainda lendo a nuvem
+  let qtdVersoes = null;   // null = ainda lendo a nuvem, ou a leitura falhou
   async function iniciarControle() {
     if (!ehGestorDaObra(obra)) return false;
+    // Sem saber se ja ha versoes, nao inicia: abriria uma base em branco sem pedir confirmacao.
+    if (qtdVersoes === null) {
+      toast.aviso('Ainda não dá para iniciar', 'O Portal precisa ler antes as versões salvas desta obra. Espere a lista aparecer; se deu erro, feche e abra de novo.');
+      return false;
+    }
     if (qtdVersoes) {
       const ok = await confirmar({
         titulo: `Iniciar um controle novo em ${obra.sigla || obra.id}?`,

@@ -70,7 +70,7 @@ export function traduzirErroAcesso(erro) {
     'auth/wrong-password': 'Senha atual incorreta.',
     'auth/invalid-email': 'E-mail inválido.',
     'auth/user-disabled': 'Usuário desativado. Fale com o gestor.',
-    'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos ou redefina a senha.',
+    'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
     'auth/network-request-failed': 'Sem conexão com a internet.',
     'auth/email-already-in-use': 'Já existe uma conta com este e-mail. Use "Entrar" ou "Esqueci a senha".',
     'auth/weak-password': 'Senha fraca: use pelo menos 8 caracteres.',
@@ -114,10 +114,10 @@ export const entrar = (email, senha) => executar(({ auth, fa }) =>
 
 export const sair = () => executar(({ auth, fa }) => fa.signOut(auth));
 
-/** Envia o e-mail de redefinicao. Nao revela se o e-mail existe. */
+/** Envia o e-mail de redefinicao. Nao revela se o e-mail existe; as outras falhas aparecem para a pessoa. */
 export async function redefinirSenha(email) {
   try { await executar(({ auth, fa }) => fa.sendPasswordResetEmail(auth, String(email).trim())); }
-  catch (erro) { if (/inválido|internet/i.test(erro.message)) throw erro; }
+  catch (erro) { if (erro.code !== 'auth/user-not-found') throw erro; }
 }
 
 /** Cria a conta e o cadastro (usuarios + usuarios_email). A pessoa fica aguardando liberacao. */
@@ -472,9 +472,12 @@ export const lerIdentidadePortal = () => executar(async ({ db, fs }) => {
 export const salvarIdentidadePortal = ({ titulo, logo }, autor) => executar(({ db, fs }) =>
   fs.setDoc(fs.doc(db, 'config', 'portal'), { titulo, logo: logo || '', atualizadoEm: new Date().toISOString(), atualizadoPor: autor }));
 
-/** Versoes salvas de um controle na nuvem da obra (obras/{obra}/{controle}); quem tem acesso ao controle pode ler. */
+/**
+ * Versoes salvas de um controle na nuvem da obra (obras/{obra}/{controle}); quem tem acesso ao controle pode ler.
+ * Le direto do servidor: sem internet da erro, em vez de parecer que nao ha versao salva.
+ */
 export const listarVersoesControle = (obra, controle) => executar(async ({ db, fs }) => {
-  const r = await fs.getDocs(fs.collection(db, 'obras', obra, controle));
+  const r = await fs.getDocsFromServer(fs.collection(db, 'obras', obra, controle));
   return r.docs.map((d) => ({ id: d.id, ...d.data() }));
 });
 
@@ -665,7 +668,8 @@ export function criarTelaLogin({ logo, titulo = 'Aplicativo KZ', subtitulo = 'En
 
   return {
     elemento,
-    mostrar: (alvo = document.body) => { formulario.limparErros(); alvo.append(elemento); },
+    // reset: depois de "Sair", o e-mail e a senha de quem saiu nao ficam na tela.
+    mostrar: (alvo = document.body) => { formulario.elemento.reset(); formulario.limparErros(); alvo.append(elemento); },
     remover: () => elemento.remove(),
   };
 }
@@ -758,7 +762,9 @@ export function abrirPainelSessao({ perfil, descricao = '', abasExtras = [], onS
   modal = criarModal({
     titulo: 'Sessão',
     destruirAoFechar: true,
-    conteudo: abas.elemento,
+    // dentroDeModal separa a lista de abas do painel: os dois precisam entrar na janela.
+    // So com "Sessão", mostra o conteudo direto (uma aba sozinha nao ajuda).
+    conteudo: abasExtras.length ? [abas.elemento, abas.painel] : sessao,
     acoes: [{ texto: 'Fechar', variante: 'primary' }],
   });
   modal.abrir();
